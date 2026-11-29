@@ -1,165 +1,204 @@
-import pandas as pd
+﻿import pandas as pd
 import numpy as np
 import sys
 from pathlib import Path
 
-# 파일 경로 설정
+# 프로젝트 경로
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+RESULTS_DIR = BASE_DIR / "results"
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-#인풋 데이터 셋을 현재 수동으로 바꾸면서 파일을 생성하고 있음.
-#어느정도 기준이 확립되면 자동파일 생성 프로세스 구축 예정.
 VIDEO_NAME = sys.argv[1] if len(sys.argv) > 1 else "squat_test"
+INPUT_CSV = RESULTS_DIR / f"{VIDEO_NAME}_landmarks.csv"
+OUTPUT_CSV = RESULTS_DIR / f"{VIDEO_NAME}_knee_angles.csv"
 
-INPUT_CSV = (
-    BASE_DIR / "results" / f"{VIDEO_NAME}_landmarks.csv"
-)
+# MediaPipe Pose landmark IDs
+LEFT_HIP, LEFT_KNEE, LEFT_ANKLE = 23, 25, 27
+RIGHT_HIP, RIGHT_KNEE, RIGHT_ANKLE = 24, 26, 28
 
-OUTPUT_CSV = (
-    BASE_DIR / "results" / f"{VIDEO_NAME}_knee_angles.csv"
-)
-
-# 랜드마크 ID  무릎ㅁ각도 계산에 피요한 관절들을 선택하는 부분
-
-# 왼쪽 다리
-LEFT_HIP = 23
-LEFT_KNEE = 25
-LEFT_ANKLE = 27
-
-# 오른쪽 다리
-RIGHT_HIP = 24
-RIGHT_KNEE = 26
-RIGHT_ANKLE = 28
-
-# 신뢰도 기준(임시 설정) 추후해 영상별 검출 결과를 확인하면서 맞춤 조정 할 계획
 VISIBILITY_THRESHOLD = 0.5
+MIN_VECTOR_LENGTH = 1e-6
 
 
-#  세 점을 이용한 각도 계산 함수
+def _finite_number(value):
+    """숫자이며 NaN/inf가 아닌지 확인한다."""
+    try:
+        return np.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _landmark_confidence(row,require_presence=False):
+    """수정 내용 : presence 컬럼이 있으면 반드시 유효한 값을 요구
+    presence값이 NAN이면 해당 다리의 각도 계산을 제외
+    presence컬러밍 아예 없으면 기존 방식으로 작동, 우선 기존 visibility값은 유지
+    """
+
+    """
+    visibility를 기본 신뢰도로 사용한다.
+    presence 컬럼이 존재하고 유효한 값이면 visibility와 presence 중
+    낮은 값을 사용한다. 이전 CSV처럼 presence가 없으면 visibility만 사용한다.
+    """
+    visibility = getattr(row, "visibility", np.nan)
+    if not _finite_number(visibility):
+        return np.nan
+
+    visibility = float(visibility)
+    if not 0.0 <= visibility <= 1.0:
+        return np.nan
+
+    presence = getattr(row, "presence", np.nan)
+    #presence 컬럼이 존제하면 누락값도 무효 처리
+    if require_presence:
+        if not _finite_number(presence):
+            return np.nan
+        presence =float(presence)
+
+        if not 0.0<=presence<=1.0:
+            return np.nan
+
+        return min(visibility,presence)
+    #presence 컬럼 자체가 없는 기존 csv
+    return visibility
+
 
 def calculate_angle(a, b, c):
+    """2D 좌표 세 점(hip, knee, ankle)으로 무릎 각도를 계산한다."""
+    if not (np.isfinite(a).all() and np.isfinite(b).all()
+            and np.isfinite(c).all()):
+        return np.nan
 
-    # 무릎을 기준으로 두 벡터 생성
     vector_1 = a - b
     vector_2 = c - b
-
-    # 내적을 활용해서 벡터 크기 계산
     norm_1 = np.linalg.norm(vector_1)
     norm_2 = np.linalg.norm(vector_2)
 
-    # 길이가 0인 벡터는 계산할 수 없음
-    if norm_1 == 0 or norm_2 == 0:
+    if norm_1 < MIN_VECTOR_LENGTH or norm_2 < MIN_VECTOR_LENGTH:
         return np.nan
 
-    # 두 벡터의 내적을 이용해 cos 값 계산
-    cosine = np.dot(vector_1, vector_2) / (
-        norm_1 * norm_2
-    )
-
-    # 부동소수점 오차 방지
+    cosine = np.dot(vector_1, vector_2) / (norm_1 * norm_2)
     cosine = np.clip(cosine, -1.0, 1.0)
-
-    # 라디안 -> 도(degree) 변환
-    angle = np.degrees(np.arccos(cosine))
-
-    return angle
+    return float(np.degrees(np.arccos(cosine)))
 
 
-# 한쪽 무릎 각도 계산
-
-def calculate_knee_angle(frame_data, hip_id, knee_id, ankle_id):
-
-    # 현재 프레임의 랜드마크를 ID로 검색
+def calculate_knee_angle(frame_data, hip_id, knee_id, ankle_id,require_presence=False):
+    """한쪽 다리의 무릎 각도와 최소 관절 신뢰도를 반환한다."""
     points = {
         int(row.landmark_id): row
-        for row in frame_data.itertuples()
+        for row in frame_data.itertuples(index=False)
     }
-
     required_ids = [hip_id, knee_id, ankle_id]
 
-    # 필요한 관절 데이터가 없는 경우
     if not all(lm_id in points for lm_id in required_ids):
         return np.nan, np.nan
 
-    hip = points[hip_id]
-    knee = points[knee_id]
-    ankle = points[ankle_id]
+    hip, knee, ankle = (points[lm_id] for lm_id in required_ids)
+    confidences = [_landmark_confidence(point,require_presence)
+                   for point in (hip, knee, ankle)]
 
-    # 세 관절의 신뢰도 중 가장 낮은 값
-    min_visibility = min(
-        hip.visibility,
-        knee.visibility,
-        ankle.visibility
+    if not all(_finite_number(value) for value in confidences):
+        return np.nan, np.nan
+
+    min_confidence = float(min(confidences))
+    if min_confidence < VISIBILITY_THRESHOLD:
+        return np.nan, min_confidence
+
+    coordinates = []
+    for point in (hip, knee, ankle):
+        if not (_finite_number(point.x) and _finite_number(point.y)):
+            return np.nan, min_confidence
+        coordinates.append(np.array([float(point.x), float(point.y)]))
+
+    angle = calculate_angle(*coordinates)
+    return angle, min_confidence
+
+
+def choose_primary_side(result_df):
+    """
+    영상 전체에서 유효 프레임 비율이 높은 쪽을 주 분석 다리로 선택한다.
+    비율이 같으면 유효 프레임의 평균 신뢰도가 높은 쪽을 선택한다.
+    (이부분은 이래도 될지 좀 더 검증을 할 필요가 있다)완전히 동률이면 LEFT를 선택해 결과를 결정적으로 유지한다.
+    """
+    scores = {}
+    for side in ("left", "right"):
+        valid = result_df[f"{side}_knee_angle"].notna()
+        scores[side] = (
+            float(valid.mean()) if len(valid) else 0.0,
+            float(result_df.loc[valid, f"{side}_visibility"].mean())
+            if valid.any() else 0.0
+        )
+
+    if scores["right"] > scores["left"]:
+        return "RIGHT", scores
+    return "LEFT", scores
+
+
+def select_analysis_angle(result_df):
+    """주 분석 다리를 우선 사용하고 해당 프레임에서만 반대쪽을 대체 사용한다."""
+    primary_side, scores = choose_primary_side(result_df)
+    primary = primary_side.lower()
+    secondary = "right" if primary == "left" else "left"
+    primary_valid = result_df[f"{primary}_knee_angle"].notna()
+    secondary_valid = result_df[f"{secondary}_knee_angle"].notna()
+
+    result_df["primary_side"] = primary_side
+    result_df["selected_side"] = "NONE"
+    result_df["selected_knee_angle"] = np.nan
+    result_df["selected_confidence"] = np.nan
+
+    # 우선 영상 전체에서 선택된 주 분석 다리의 데이터를 사용
+    result_df.loc[primary_valid, "selected_side"] = primary_side
+    result_df.loc[primary_valid, "selected_knee_angle"] = (
+        result_df.loc[primary_valid, f"{primary}_knee_angle"]
+    )
+    result_df.loc[primary_valid, "selected_confidence"] = (
+        result_df.loc[primary_valid, f"{primary}_visibility"]
     )
 
-    # 신뢰도가 기준보다 낮으면 계산하지 않음
-    if (
-        pd.isna(min_visibility)
-        or min_visibility < VISIBILITY_THRESHOLD
-    ):
-        return np.nan, min_visibility
+    # 주 분석 다리가 보이지 않는 프레임에 한해 반대쪽 다리를 보조 사용
+    fallback = ~primary_valid & secondary_valid
+    result_df.loc[fallback, "selected_side"] = secondary.upper()
+    result_df.loc[fallback, "selected_knee_angle"] = (
+        result_df.loc[fallback, f"{secondary}_knee_angle"]
+    )
+    result_df.loc[fallback, "selected_confidence"] = (
+        result_df.loc[fallback, f"{secondary}_visibility"]
+    )
 
-    # 2D 좌표 사용
-    a = np.array([hip.x, hip.y])
-    b = np.array([knee.x, knee.y])
-    c = np.array([ankle.x, ankle.y])
+    return result_df, primary_side, scores
 
-    angle = calculate_angle(a, b, c)
-
-    return angle, min_visibility
-
-
-# 전체 프레임 분석
 
 def main():
-
     print("=" * 50)
     print("무릎 관절 각도 분석 시작")
     print("=" * 50)
 
-    # 입력 파일 확인
     if not INPUT_CSV.exists():
-        print("오류: landmarks.csv 파일이 없습니다.")
-        return
+        raise FileNotFoundError(f"랜드마크 CSV가 없습니다: {INPUT_CSV}")
 
-    # CSV 읽기
     df = pd.read_csv(INPUT_CSV)
-
-    # 필요한 열 확인
+    has_presence_column = "presence" in df.columns
     required_columns = {
-        "frame",
-        "timestamp_ms",
-        "landmark_id",
-        "x",
-        "y",
-        "visibility"
+        "frame", "timestamp_ms", "landmark_id", "x", "y", "visibility"
     }
+    missing = required_columns - set(df.columns)
+    if missing:
+        raise ValueError(f"CSV에 필요한 컬럼이 없습니다: {sorted(missing)}")
 
-    if not required_columns.issubset(df.columns):
-        print("오류: CSV 데이터 구조가 올바르지 않습니다.")
-        return
+    # 잘못된 숫자 문자열은 NaN으로 바꿔 각도 계산 단계에서 제외
+    for column in ("x", "y", "visibility"):
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    if "presence" in df.columns:
+        df["presence"] = pd.to_numeric(df["presence"], errors="coerce")
 
     results = []
-
-    # 프레임 번호별로 그룹화
     for frame_number, frame_data in df.groupby("frame", sort=True):
-
         timestamp_ms = frame_data["timestamp_ms"].iloc[0]
 
-        # 왼쪽 무릎 각도
-        left_angle, left_visibility = calculate_knee_angle(
-            frame_data,
-            LEFT_HIP,
-            LEFT_KNEE,
-            LEFT_ANKLE
+        left_angle, left_confidence = calculate_knee_angle(
+            frame_data, LEFT_HIP, LEFT_KNEE, LEFT_ANKLE,has_presence_column
         )
-
-        # 오른쪽 무릎 각도
-        right_angle, right_visibility = calculate_knee_angle(
-            frame_data,
-            RIGHT_HIP,
-            RIGHT_KNEE,
-            RIGHT_ANKLE
+        right_angle, right_confidence = calculate_knee_angle(
+            frame_data, RIGHT_HIP, RIGHT_KNEE, RIGHT_ANKLE,has_presence_column
         )
 
         results.append({
@@ -167,37 +206,28 @@ def main():
             "timestamp_ms": timestamp_ms,
             "left_knee_angle": left_angle,
             "right_knee_angle": right_angle,
-            "left_visibility": left_visibility,
-            "right_visibility": right_visibility
+            "left_visibility": left_confidence,
+            "right_visibility": right_confidence
         })
 
-    # 결과를 DataFrame으로 변환
     result_df = pd.DataFrame(results)
+    result_df, primary_side, scores = select_analysis_angle(result_df)
 
-    # CSV 저장
-    result_df.to_csv(
-        OUTPUT_CSV,
-        index=False,
-        encoding="utf-8-sig"
-    )
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    result_df.to_csv(OUTPUT_CSV, index=False, encoding="utf-8-sig")
 
-    # 분석 결과 출력
-    print("\n분석 완료!")
+    print(f"\n분석 영상: {VIDEO_NAME}")
     print(f"전체 프레임: {len(result_df)}")
-
-    print(
-        "왼쪽 무릎 각도 계산 성공:",
-        result_df["left_knee_angle"].notna().sum()
-    )
-
-    print(
-        "오른쪽 무릎 각도 계산 성공:",
-        result_df["right_knee_angle"].notna().sum()
-    )
-
-    print(f"\n결과 저장 위치: {OUTPUT_CSV}")
-
-    print("\n앞부분 분석 결과:")
+    print(f"선택된 주 분석 다리: {primary_side}")
+    print(f"왼쪽 유효 프레임 비율/평균 신뢰도: {scores['left']}")
+    print(f"오른쪽 유효 프레임 비율/평균 신뢰도: {scores['right']}")
+    print("최종 선택 각도 계산 성공:",
+          result_df["selected_knee_angle"].notna().sum())
+    print("반대쪽 다리 대체 사용 프레임:",
+          (result_df["selected_side"] != primary_side).sum()
+          - (result_df["selected_side"] == "NONE").sum())
+    print(f"결과 저장 위치: {OUTPUT_CSV}")
+    print("\n분석 결과 앞부분:")
     print(result_df.head(10).to_string(index=False))
 
 

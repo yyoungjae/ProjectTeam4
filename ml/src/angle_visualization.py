@@ -1,4 +1,4 @@
-
+﻿
 import sys
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 # 기본 경로 설정
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = BASE_DIR / "results"
 
 # 분석할 영상 이름 설정

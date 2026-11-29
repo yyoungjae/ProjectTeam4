@@ -1,16 +1,12 @@
-import pandas as pd
+﻿import pandas as pd
 import numpy as np
 import sys
 from pathlib import Path
 
-# 프로젝트 경로
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = BASE_DIR / "results"
-
-# 분석할 영상 이름
 VIDEO_NAME = sys.argv[1] if len(sys.argv) > 1 else "squat_test"
 
-# 입력 및 출력 파일 경로
 if VIDEO_NAME == "squat_test":
     LANDMARK_PATH = RESULTS_DIR / "landmarks.csv"
     OUTPUT_PATH = RESULTS_DIR / "torso_angles.csv"
@@ -18,90 +14,137 @@ else:
     LANDMARK_PATH = RESULTS_DIR / f"{VIDEO_NAME}_landmarks.csv"
     OUTPUT_PATH = RESULTS_DIR / f"{VIDEO_NAME}_torso_angles.csv"
 
-# MediaPipe Landmark ID
-LEFT_SHOULDER = 11
-RIGHT_SHOULDER = 12
-LEFT_HIP = 23
-RIGHT_HIP = 24
-
+LEFT_SHOULDER, RIGHT_SHOULDER = 11, 12
+LEFT_HIP, RIGHT_HIP = 23, 24
 VISIBILITY_THRESHOLD = 0.5
+MIN_VECTOR_LENGTH = 1e-6
 
 
-def calculate_torso_angle(shoulder, hip):
-    
-    # 어깨 중심과 엉덩이 중심을 연결한 선이수직 방향에서 얼마나 기울어졌는지 계산한다.
-    
-    dx = shoulder[0] - hip[0]
-    dy = hip[1] - shoulder[1]
+def finite_number(value):
+    try:
+        return np.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
 
-    angle = np.degrees(np.arctan2(abs(dx), abs(dy)))
 
-    return angle
+def landmark_confidence(row, require_presence=False):
+    visibility = getattr(row, "visibility", np.nan)
+
+    if not finite_number(visibility):
+        return np.nan
+
+    visibility = float(visibility)
+
+    if not 0.0 <= visibility <= 1.0:
+        return np.nan
+
+    # presence 컬럼이 존재하는 CSV라면 presence도 반드시 검증
+    if require_presence:
+        presence = getattr(row, "presence", np.nan)
+
+        if not finite_number(presence):
+            return np.nan
+
+        presence = float(presence)
+
+        if not 0.0 <= presence <= 1.0:
+            return np.nan
+
+        return min(visibility, presence)
+
+    # presence 컬럼이 없는 기존 CSV는 visibility만 사용
+    return visibility
+
+
+def calculate_torso_angles(shoulder, hip):
+    """
+    어깨 중심에서 골반 중심으로 향하는 몸통 축을 화면의 수직축과 비교한다.
+    반환값: 기존 호환용 기울기 크기, 방향이 포함된 signed angle
+    signed angle의 부호는 화면 좌표계에서 어깨가 골반보다 어느 쪽에 있는지 나타낸다.
+    """
+    dx = float(shoulder[0] - hip[0])
+    dy = float(hip[1] - shoulder[1])
+
+    if not (np.isfinite(dx) and np.isfinite(dy)):
+        return np.nan, np.nan
+
+    vector_length = np.hypot(dx, dy)
+    if vector_length < MIN_VECTOR_LENGTH:
+        return np.nan, np.nan
+
+    # 어깨 중심이 골반 중심보다 아래에 있는 경우는 비정상적인 상체 축으로 제외
+    if dy <= MIN_VECTOR_LENGTH:
+        return np.nan, np.nan
+
+    signed_angle = float(np.degrees(np.arctan2(dx, dy)))
+    torso_angle = abs(signed_angle)
+    return torso_angle, signed_angle
 
 
 def analyze_torso():
-
     if not LANDMARK_PATH.exists():
-        raise FileNotFoundError(
-            f"랜드마크 파일을 찾을 수 없습니다: {LANDMARK_PATH}"
-        )
+        raise FileNotFoundError(f"랜드마크 파일을 찾을 수 없습니다: {LANDMARK_PATH}")
 
     df = pd.read_csv(LANDMARK_PATH)
+    required_columns = {"frame", "landmark_id", "x", "y", "visibility"}
+    missing = required_columns - set(df.columns)
+    if missing:
+        raise ValueError(f"CSV에 필요한 컬럼이 없습니다: {sorted(missing)}")
 
+    for column in ("x", "y", "visibility"):
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    if "presence" in df.columns:
+        df["presence"] = pd.to_numeric(df["presence"], errors="coerce")
+    has_presence_column = "presence" in df.columns
+
+    required_ids = [
+        LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP
+    ]
     results = []
 
-    for frame, group in df.groupby("frame"):
+    for frame, group in df.groupby("frame", sort=True):
+        landmarks = group.drop_duplicates("landmark_id").set_index("landmark_id")
 
-        landmarks = group.set_index("landmark_id")
-
-        required_ids = [
-            LEFT_SHOULDER,
-            RIGHT_SHOULDER,
-            LEFT_HIP,
-            RIGHT_HIP
-        ]
-
-        # 필요한 랜드마크 확인
-        if not all(i in landmarks.index for i in required_ids):
+        if not all(lm_id in landmarks.index for lm_id in required_ids):
             continue
 
-        # 랜드마크 신뢰도 확인
-        if any(
-            landmarks.loc[i, "visibility"] < VISIBILITY_THRESHOLD
-            for i in required_ids
-        ):
+        selected = [landmarks.loc[lm_id] for lm_id in required_ids]
+        confidences = [
+    landmark_confidence(row, require_presence=has_presence_column)
+    for row in selected
+]
+
+        if (not all(finite_number(value) for value in confidences)
+                or min(confidences) < VISIBILITY_THRESHOLD):
             continue
 
-        # 어깨 중심 좌표
-        shoulder_x = (
-            landmarks.loc[LEFT_SHOULDER, "x"]
-            + landmarks.loc[RIGHT_SHOULDER, "x"]
-        ) / 2
+        if not all(finite_number(row.x) and finite_number(row.y)
+                   for row in selected):
+            continue
 
-        shoulder_y = (
-            landmarks.loc[LEFT_SHOULDER, "y"]
-            + landmarks.loc[RIGHT_SHOULDER, "y"]
-        ) / 2
+        left_shoulder, right_shoulder, left_hip, right_hip = selected
 
-        # 엉덩이 중심 좌표
-        hip_x = (
-            landmarks.loc[LEFT_HIP, "x"]
-            + landmarks.loc[RIGHT_HIP, "x"]
-        ) / 2
+        shoulder_x = (float(left_shoulder.x) + float(right_shoulder.x)) / 2
+        shoulder_y = (float(left_shoulder.y) + float(right_shoulder.y)) / 2
+        hip_x = (float(left_hip.x) + float(right_hip.x)) / 2
+        hip_y = (float(left_hip.y) + float(right_hip.y)) / 2
 
-        hip_y = (
-            landmarks.loc[LEFT_HIP, "y"]
-            + landmarks.loc[RIGHT_HIP, "y"]
-        ) / 2
+        torso_angle, signed_torso_angle = calculate_torso_angles(
+            (shoulder_x, shoulder_y), (hip_x, hip_y)
+        )
+        if not finite_number(torso_angle):
+            continue
 
-        shoulder = (shoulder_x, shoulder_y)
-        hip = (hip_x, hip_y)
-
-        torso_angle = calculate_torso_angle(shoulder, hip)
-
+        timestamp_ms = (
+            group["timestamp_ms"].iloc[0]
+            if "timestamp_ms" in group.columns else np.nan
+        )
         results.append({
             "frame": int(frame),
+            "timestamp_ms": timestamp_ms,
             "torso_angle": round(torso_angle, 2),
+            "signed_torso_angle": round(signed_torso_angle, 2),
+            "torso_confidence": round(float(min(confidences)), 4),
             "shoulder_x": round(shoulder_x, 5),
             "shoulder_y": round(shoulder_y, 5),
             "hip_x": round(hip_x, 5),
@@ -109,21 +152,16 @@ def analyze_torso():
         })
 
     result_df = pd.DataFrame(results)
-
-    result_df.to_csv(
-        OUTPUT_PATH,
-        index=False,
-        encoding="utf-8-sig"
-    )
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    result_df.to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
 
     print("\n상체 기울기 분석 완료!")
     print(f"분석 영상: {VIDEO_NAME}")
-    print(f"분석된 프레임: {len(result_df)}")
-
+    print(f"전체 입력 프레임: {df['frame'].nunique()}")
+    print(f"유효 상체 분석 프레임: {len(result_df)}")
     if not result_df.empty:
         print("\n상체 기울기 통계:")
         print(result_df["torso_angle"].describe())
-
     print(f"\n저장 위치: {OUTPUT_PATH}")
 
 

@@ -1,5 +1,4 @@
-
-import pandas as pd
+﻿import pandas as pd
 import numpy as np
 import sys
 
@@ -9,7 +8,7 @@ from pathlib import Path
 #파일 경로 설정
 
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = BASE_DIR / "results"
 
 # 명령어에서 영상 이름 전달
@@ -57,10 +56,19 @@ def load_data():
 
     df = pd.read_csv(INPUT_CSV)
 
+    # 신규 분석 결과는 선택된 무릎 각도를 사용한다.
+    # 구버전 CSV에는 selected_knee_angle이 없으므로 왼쪽 각도로 호환한다.
+    global ANGLE_COLUMN
+    ANGLE_COLUMN = (
+        "selected_knee_angle"
+        if "selected_knee_angle" in df.columns
+        else "left_knee_angle"
+    )
+
     required_columns = [
         "frame",
         "timestamp_ms",
-        "left_knee_angle"
+        ANGLE_COLUMN
     ]
 
     for column in required_columns:
@@ -72,8 +80,8 @@ def load_data():
 
     df = df.sort_values("frame").reset_index(drop=True)
 
-    df["left_knee_angle"] = pd.to_numeric(
-        df["left_knee_angle"],
+    df[ANGLE_COLUMN] = pd.to_numeric(
+        df[ANGLE_COLUMN],
         errors="coerce"
     )
 
@@ -85,7 +93,7 @@ def smooth_angles(df):
 
     # 중앙값 필터를 이용해 각도 변화의 노이즈 완화
     df["smoothed_angle"] = (
-        df["left_knee_angle"]
+        df[ANGLE_COLUMN]
         .rolling(
             window=SMOOTHING_WINDOW,
             center=True,
@@ -126,7 +134,10 @@ def detect_squats(df):
             records.append({
                 "frame": row["frame"],
                 "timestamp_ms": row["timestamp_ms"],
-                "left_knee_angle": row["left_knee_angle"],
+                "left_knee_angle": row.get("left_knee_angle", np.nan),
+                "selected_knee_angle": row.get(ANGLE_COLUMN, np.nan),
+                "selected_side": row.get("selected_side", "LEFT"),
+                "selected_confidence": row.get("selected_confidence", np.nan),
                 "smoothed_angle": angle,
                 "phase": "UNKNOWN",
                 "rep_id": candidate_id if state != "STANDING" else 0,
@@ -225,7 +236,10 @@ def detect_squats(df):
         records.append({
             "frame": row["frame"],
             "timestamp_ms": row["timestamp_ms"],
-            "left_knee_angle": row["left_knee_angle"],
+            "left_knee_angle": row.get("left_knee_angle", np.nan),
+            "selected_knee_angle": row.get(ANGLE_COLUMN, np.nan),
+            "selected_side": row.get("selected_side", "LEFT"),
+            "selected_confidence": row.get("selected_confidence", np.nan),
             "smoothed_angle": angle,
             "phase": phase,
             "rep_id": rep_id,

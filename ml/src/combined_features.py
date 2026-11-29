@@ -1,10 +1,10 @@
-
+﻿
 import pandas as pd
 import sys
 from pathlib import Path
 
 # 프로젝트 경로
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = BASE_DIR / "results"
 
 # 분석할 영상 이름

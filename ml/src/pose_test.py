@@ -1,17 +1,19 @@
-import cv2
+﻿import cv2
 import mediapipe as mp
 import csv
 import sys
 from pathlib import Path
 
 # 프로젝트 경로 설정
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 # 명령어에서 영상 이름을 전달받음
 # 이름을 전달하지 않으면 squat_test 사용
 VIDEO_NAME = sys.argv[1] if len(sys.argv) > 1 else "squat_test"
 
-MODEL_PATH = Path(r"C:\squat-analysis\models\pose_landmarker_lite.task")
+
+MODEL_PATH = BASE_DIR / "models" / "pose_landmarker_lite.task"
+
 
 VIDEO_PATH = BASE_DIR / "videos" / "input" / f"{VIDEO_NAME}.mp4"
 
@@ -78,7 +80,8 @@ def main():
             "x",
             "y",
             "z",
-            "visibility"
+            "visibility",
+            "presence"
         ])
 
         # MediaPipe 모델 실행
@@ -121,7 +124,8 @@ def main():
                             landmark.x,
                             landmark.y,
                             landmark.z,
-                            landmark.visibility
+                            landmark.visibility,
+                            landmark.presence
                         ])
 
                         # 관절 위치를 영상에 표시

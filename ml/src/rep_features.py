@@ -1,4 +1,4 @@
-import pandas as pd
+﻿import pandas as pd
 import sys
 
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 # 파일 경로 설정
 
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = BASE_DIR / "results"
 
 # 명령어에서 영상 이름 전달받기
