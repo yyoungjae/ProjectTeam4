@@ -6,9 +6,12 @@ TODO: ERD 정하고 작성
 """
 
 from datetime import datetime, timezone
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.core.database import Base
+
 
 class WorkoutSession(Base):
     __tablename__ = "workout_sessions"

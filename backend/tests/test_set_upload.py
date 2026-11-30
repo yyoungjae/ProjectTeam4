@@ -1,0 +1,256 @@
+"""세트 영상 업로드 API 테스트 (POST /api/sessions/{id}/sets).
+
+TestClient 는 응답을 돌려주기 전에 백그라운드 작업(분석)까지 끝내 준다.
+그래서 업로드 직후에 GET 으로 조회하면 이미 DONE(또는 FAILED) 상태다.
+"""
+
+import os
+
+import pytest
+
+from app.core.config import settings
+from app.core.database import SessionLocal
+from app.workouts import service
+from app.workouts.models import WorkoutSet
+from tests.test_sets import _auth, _auth_other, start
+
+
+def upload(client, headers, session_id, filename="squat.mp4", content=b"fake-video", **data):
+    data = {"target_reps": 10, "rpe": 7, **data}
+    return client.post(
+        f"/api/sessions/{session_id}/sets",
+        headers=headers,
+        data=data,
+        files={"video": (filename, content, "video/mp4")},
+    )
+
+
+def video_files() -> list[str]:
+    """test_uploads 아래에 남아 있는 영상 파일 목록."""
+    found = []
+    for root, _, files in os.walk(settings.UPLOAD_DIR):
+        found += [os.path.join(root, f) for f in files]
+    return found
+
+
+def db_set(set_id: int) -> WorkoutSet:
+    with SessionLocal() as db:
+        return db.get(WorkoutSet, set_id)
+
+
+# ---------- 성공 ----------
+
+
+def test_upload_returns_202_and_analysis_finishes(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+
+    res = upload(client, headers, session_id)
+    assert res.status_code == 202
+    body = res.json()
+    assert body["set_no"] == 1
+    assert body["status"] == "PENDING"  # 응답 시점에는 아직 분석 전
+
+    detail = client.get(f"/api/sets/{body['id']}", headers=headers).json()
+    assert detail["status"] == "DONE"  # 백그라운드 분석이 끝난 뒤
+    assert detail["target_reps"] == 10 and detail["rpe"] == 7
+    assert detail["rep_count"] == 10
+    assert detail["rest_sec"] == 90
+    assert detail["next_target_reps"] == 15
+    assert detail["analysis"]["rep_count"] == 10
+    assert "verdict" in detail["result"] and "recommendation" in detail["result"]
+    assert detail["analyzed_at"] is not None
+
+
+def test_upload_saves_video_under_user_and_session_folder(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    upload(client, headers, session_id)
+
+    files = video_files()
+    assert len(files) == 1
+    assert files[0].endswith(".mp4")
+    assert "squat" not in os.path.basename(files[0])  # 원본 파일명은 쓰지 않는다
+
+
+def test_set_no_increases_per_session(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    first = upload(client, headers, session_id).json()
+    second = upload(client, headers, session_id).json()
+    assert (first["set_no"], second["set_no"]) == (1, 2)
+
+
+def test_upload_appears_in_session_detail(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    upload(client, headers, session_id)
+    detail = client.get(f"/api/sessions/{session_id}", headers=headers).json()
+    assert len(detail["sets"]) == 1
+    assert detail["sets"][0]["status"] == "DONE"
+
+
+# ---------- 영상 삭제 옵션 ----------
+
+
+def test_keeps_video_when_delete_option_off(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    set_id = upload(client, headers, session_id).json()["id"]
+    assert len(video_files()) == 1
+    assert db_set(set_id).video_path is not None
+
+
+def test_deletes_video_after_analysis_when_option_on(client):
+    headers = _auth(client)
+    client.patch("/api/users/me", headers=headers, json={"delete_video_after_analysis": True})
+    session_id = start(client, headers)
+    set_id = upload(client, headers, session_id).json()["id"]
+
+    assert video_files() == []  # 파일이 지워졌고
+    saved = db_set(set_id)
+    assert saved.video_path is None  # 경로도 비웠고
+    assert saved.status == "DONE" and saved.rep_count == 10  # 수치는 남아 있다
+
+
+# ---------- 분석 실패 ----------
+
+
+def test_analysis_failure_marks_failed(client, monkeypatch):
+    def boom(video_path):
+        raise RuntimeError("분석 터짐")
+
+    monkeypatch.setattr(service, "analyze", boom)
+    headers = _auth(client)
+    session_id = start(client, headers)
+
+    res = upload(client, headers, session_id)
+    assert res.status_code == 202  # 업로드 자체는 성공
+
+    status = client.get(f"/api/sets/{res.json()['id']}/status", headers=headers).json()
+    assert status["status"] == "FAILED"
+    assert status["error_code"] == "ANALYSIS_FAILED"
+    detail = client.get(f"/api/sets/{res.json()['id']}", headers=headers).json()
+    assert detail["analysis"] is None and detail["result"] is None
+
+
+def test_analysis_failure_can_carry_own_error_code(client, monkeypatch):
+    class PersonNotDetected(Exception):
+        error_code = "PERSON_NOT_DETECTED"
+
+    def boom(video_path):
+        raise PersonNotDetected()
+
+    monkeypatch.setattr(service, "analyze", boom)
+    headers = _auth(client)
+    set_id = upload(client, headers, start(client, headers)).json()["id"]
+    assert db_set(set_id).error_code == "PERSON_NOT_DETECTED"
+
+
+def test_failed_analysis_also_deletes_video_when_option_on(client, monkeypatch):
+    def boom(video_path):
+        raise RuntimeError("분석 터짐")
+
+    monkeypatch.setattr(service, "analyze", boom)
+    headers = _auth(client)
+    client.patch("/api/users/me", headers=headers, json={"delete_video_after_analysis": True})
+    set_id = upload(client, headers, start(client, headers)).json()["id"]
+
+    assert db_set(set_id).status == "FAILED"
+    assert video_files() == []
+
+
+# ---------- 실패: 영상/입력값 ----------
+
+
+@pytest.mark.parametrize("filename", ["squat.txt", "squat.exe", "squat", "squat.mp4.png"])
+def test_rejects_unsupported_extension(client, filename):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    res = upload(client, headers, session_id, filename=filename)
+    assert res.status_code == 400
+    assert res.json()["code"] == "INVALID_VIDEO"
+    assert video_files() == []
+    # 세트도 만들어지지 않았다
+    assert client.get(f"/api/sessions/{session_id}", headers=headers).json()["sets"] == []
+
+
+def test_accepts_uppercase_extension(client):
+    headers = _auth(client)
+    res = upload(client, headers, start(client, headers), filename="SQUAT.MOV")
+    assert res.status_code == 202
+
+
+def test_rejects_too_large_video_and_cleans_up(client, monkeypatch):
+    monkeypatch.setattr(settings, "MAX_UPLOAD_MB", 0)  # 상한을 0 으로 → 아무 영상이나 초과
+    headers = _auth(client)
+    session_id = start(client, headers)
+    res = upload(client, headers, session_id)
+    assert res.status_code == 413
+    assert res.json()["code"] == "VIDEO_TOO_LARGE"
+    assert video_files() == []  # 쓰다 만 파일이 남지 않는다
+    assert client.get(f"/api/sessions/{session_id}", headers=headers).json()["sets"] == []
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"target_reps": 0},
+        {"target_reps": 101},
+        {"rpe": 0},
+        {"rpe": 11},
+        {"target_reps": "abc"},
+    ],
+)
+def test_rejects_invalid_numbers(client, data):
+    headers = _auth(client)
+    res = upload(client, headers, start(client, headers), **data)
+    assert res.status_code == 400
+    assert res.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_rejects_missing_video(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    res = client.post(
+        f"/api/sessions/{session_id}/sets", headers=headers, data={"target_reps": 10, "rpe": 7}
+    )
+    assert res.status_code == 400
+    assert res.json()["code"] == "VALIDATION_ERROR"
+
+
+# ---------- 실패: 세션/권한 ----------
+
+
+def test_upload_requires_login(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    res = upload(client, {}, session_id)
+    assert res.status_code == 401
+    assert res.json()["code"] == "UNAUTHORIZED"
+
+
+def test_upload_to_nonexistent_session_is_404(client):
+    headers = _auth(client)
+    res = upload(client, headers, 9999)
+    assert res.status_code == 404
+    assert res.json()["code"] == "NOT_FOUND"
+
+
+def test_upload_to_other_users_session_is_404(client):
+    mine = _auth(client)
+    session_id = start(client, mine)
+    other = _auth_other(client)
+    res = upload(client, other, session_id)
+    assert res.status_code == 404  # 남의 세션도 "없음"과 똑같이
+    assert video_files() == []
+
+
+def test_upload_to_ended_session_is_409(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    client.patch(f"/api/sessions/{session_id}/end", headers=headers)
+    res = upload(client, headers, session_id)
+    assert res.status_code == 409
+    assert res.json()["code"] == "SESSION_ALREADY_ENDED"
+    assert video_files() == []

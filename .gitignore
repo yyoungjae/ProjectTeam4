@@ -12,6 +12,7 @@ venv/
 # DB, 업로드 영상
 *.db
 backend/uploads/
+backend/test_uploads/
 
 # 분석 결과물, 영상, MediaPipe 모델 (용량 큼)
 /results/

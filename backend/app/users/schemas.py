@@ -1,6 +1,7 @@
 """사용자 요청/응답 모양. 예: UserResponse, UserUpdateRequest"""
 from pydantic import BaseModel, Field
 
+
 class UserUpdateRequest(BaseModel):
     """보낸 값만 수정한다. 안 보낸 필드는 그대로 둔다."""
 
