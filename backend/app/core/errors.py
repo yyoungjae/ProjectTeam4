@@ -20,9 +20,13 @@ class ErrorCode(Enum):
     FORBIDDEN = (403, "FORBIDDEN", "접근 권한이 없습니다.")
     NOT_FOUND = (404, "NOT_FOUND", "대상을 찾을 수 없습니다.")
     EMAIL_TAKEN = (409, "EMAIL_TAKEN", "이미 가입된 이메일입니다.")
-    INTERNAL_ERROR = (500, "INTERNAL_ERROR", "서버 오류가 발생했습니다.")
     NICKNAME_TAKEN = (409, "NICKNAME_TAKEN", "이미 사용 중인 닉네임입니다.")
-    
+    SESSION_ALREADY_ACTIVE = (409, "SESSION_ALREADY_ACTIVE", "이미 진행 중인 운동이 있습니다.")
+    SESSION_ALREADY_ENDED = (409, "SESSION_ALREADY_ENDED", "이미 종료된 운동입니다.")
+    INVALID_VIDEO = (400, "INVALID_VIDEO", "지원하지 않는 영상 형식입니다. (mp4, mov, webm, mkv)")
+    VIDEO_TOO_LARGE = (413, "VIDEO_TOO_LARGE", "영상 용량이 너무 큽니다.")
+    INTERNAL_ERROR = (500, "INTERNAL_ERROR", "서버 오류가 발생했습니다.")
+
     def __init__(self, status: int, code: str, message: str):
         self.status = status
         self.code = code

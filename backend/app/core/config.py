@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_DAYS: int = 7
     DATABASE_URL: str = "sqlite:///./app.db"
     UPLOAD_DIR: str = "./uploads"
+    MAX_UPLOAD_MB: int = 300  # 영상 1개 최대 용량
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
 

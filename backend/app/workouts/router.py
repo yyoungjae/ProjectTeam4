@@ -1,16 +1,77 @@
 """운동 세션 + 세트 API. 경로는 Notion 명세 기준."""
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, File, Form, UploadFile
+
+from app.core.deps import CurrentUser, DbSession
+from app.workouts import service
+from app.workouts.schemas import (
+    SessionDetailResponse,
+    SessionResponse,
+    SetDetailResponse,
+    SetStatusResponse,
+    SetUploadResponse,
+)
 
 router = APIRouter(tags=["운동"])
 
+
+@router.post("/api/sessions", response_model=SessionResponse, status_code=201)
+def start_session(user: CurrentUser, db: DbSession):
+    return service.start_session(db, user)
+
+
+@router.get("/api/sessions", response_model=list[SessionResponse])
+def list_sessions(user: CurrentUser, db: DbSession):
+    return service.list_sessions(db, user)
+
+
+# 주의: "/current" 는 "/{session_id}" 보다 위에 있어야 한다 (나중에 {session_id} 조회를 만들 때)
+@router.get("/api/sessions/current", response_model=SessionResponse)
+def get_current_session(user: CurrentUser, db: DbSession):
+    return service.get_current_session(db, user)
+
+
+@router.get("/api/sessions/{session_id}", response_model=SessionDetailResponse)
+def get_session(session_id: int, user: CurrentUser, db: DbSession):
+    return service.get_session(db, user, session_id)
+
+
+@router.patch("/api/sessions/{session_id}/end", response_model=SessionResponse)
+def end_session(session_id: int, user: CurrentUser, db: DbSession):
+    return service.end_session(db, user, session_id)
+
+
+@router.get("/api/sets/{set_id}/status", response_model=SetStatusResponse)
+def get_set_status(set_id: int, user: CurrentUser, db: DbSession):
+    return service.get_set_status(db, user, set_id)
+
+
+@router.get("/api/sets/{set_id}", response_model=SetDetailResponse)
+def get_set(set_id: int, user: CurrentUser, db: DbSession):
+    return service.get_set(db, user, set_id)
+
+
+@router.post(
+    "/api/sessions/{session_id}/sets",
+    response_model=SetUploadResponse,
+    status_code=202,
+    summary="세트 영상 업로드 (분석은 백그라운드)",
+)
+def upload_set(
+    session_id: int,
+    user: CurrentUser,
+    db: DbSession,
+    background_tasks: BackgroundTasks,
+    video: Annotated[UploadFile, File(description="측면 촬영 영상 (mp4, mov, webm, mkv)")],
+    target_reps: Annotated[int, Form(ge=1, le=100)],
+    rpe: Annotated[int, Form(ge=1, le=10)],
+):
+    workout_set = service.create_set(db, user, session_id, video, target_reps, rpe)
+    background_tasks.add_task(service.process_set, workout_set.id)  # 응답을 보낸 뒤에 실행됨
+    return workout_set
+
+
 # TODO
-# POST  /api/sessions                      운동 시작
-# GET   /api/sessions/current              진행 중인 운동 조회
-# GET   /api/sessions                      운동 기록 목록
-# GET   /api/sessions/{session_id}         운동 상세·요약
-# PATCH /api/sessions/{session_id}/end     운동 종료
-# POST  /api/sessions/{session_id}/sets    세트 영상 업로드 → 202, 분석은 BackgroundTasks
-# GET   /api/sets/{set_id}/status          분석 상태 확인 (PENDING/PROCESSING/DONE/FAILED)
-# GET   /api/sets/{set_id}                 세트 결과 조회
 # GET   /api/baseline                      개인 기준 조회

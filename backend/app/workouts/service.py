@@ -7,3 +7,167 @@
     rec      = recommend(verdict, baseline, prev_sets, rpe)  # 2번
     결과 저장, status = DONE   (예외 나면 FAILED)
 """
+
+import logging
+from datetime import datetime, timezone
+
+from fastapi import UploadFile
+from sqlalchemy.orm import Session
+
+from app.analysis.analyzer import analyze
+from app.core.database import SessionLocal
+from app.core.errors import AppError, ErrorCode
+from app.recommend.judge import judge
+from app.recommend.recommend import recommend
+from app.users import repository as user_repository
+from app.users.models import User
+from app.workouts import repository as workout_repository
+from app.workouts import storage
+from app.workouts.models import WorkoutSession, WorkoutSet
+
+logger = logging.getLogger(__name__)
+
+
+def start_session(db: Session, user: User) -> WorkoutSession:
+    # 진행 중인 운동이 이미 있으면 새로 시작할 수 없다
+    if workout_repository.find_active_session(db, user.id):
+        raise AppError(ErrorCode.SESSION_ALREADY_ACTIVE)
+    return workout_repository.save_session(db, WorkoutSession(user_id=user.id))
+
+
+def get_current_session(db: Session, user: User) -> WorkoutSession:
+    session = workout_repository.find_active_session(db, user.id)
+    if session is None:
+        raise AppError(ErrorCode.NOT_FOUND, "진행 중인 운동이 없습니다.")
+    return session
+
+
+def _get_my_session(db: Session, user: User, session_id: int) -> WorkoutSession:
+    """내 세션만 돌려준다. 없는 세션이든 남의 세션이든 똑같이 404 (존재 여부를 알려주지 않음)."""
+    session = workout_repository.find_session_by_id(db, session_id)
+    if session is None or session.user_id != user.id:
+        raise AppError(ErrorCode.NOT_FOUND, "운동을 찾을 수 없습니다.")
+    return session
+
+
+def get_session(db: Session, user: User, session_id: int) -> WorkoutSession:
+    return _get_my_session(db, user, session_id)
+
+
+def end_session(db: Session, user: User, session_id: int) -> WorkoutSession:
+    session = _get_my_session(db, user, session_id)
+    if session.end_time is not None:
+        raise AppError(ErrorCode.SESSION_ALREADY_ENDED)
+    session.end_time = datetime.now(timezone.utc)
+    return workout_repository.save_session(db, session)
+
+
+def list_sessions(db: Session, user: User) -> list[WorkoutSession]:
+    return workout_repository.find_sessions_by_user(db, user.id)
+
+
+def _get_my_set(db: Session, user: User, set_id: int) -> WorkoutSet:
+    """내 세트만 돌려준다 (세트 → 세션 → 주인 확인). 없는 세트든 남의 세트든 똑같이 404."""
+    workout_set = workout_repository.find_set_by_id(db, set_id)
+    if workout_set is None or workout_set.session.user_id != user.id:
+        raise AppError(ErrorCode.NOT_FOUND, "세트를 찾을 수 없습니다.")
+    return workout_set
+
+
+def get_set(db: Session, user: User, set_id: int) -> WorkoutSet:
+    return _get_my_set(db, user, set_id)
+
+
+def get_set_status(db: Session, user: User, set_id: int) -> WorkoutSet:
+    return _get_my_set(db, user, set_id)
+
+
+def create_set(
+    db: Session,
+    user: User,
+    session_id: int,
+    video: UploadFile,
+    target_reps: int,
+    rpe: int,
+) -> WorkoutSet:
+    """영상을 저장하고 세트를 PENDING 으로 만든다. 분석은 router 가 백그라운드로 따로 돌린다."""
+    session = _get_my_session(db, user, session_id)
+    if session.end_time is not None:
+        raise AppError(ErrorCode.SESSION_ALREADY_ENDED)
+
+    video_path = storage.save_video(video, user.id, session.id)
+    try:
+        workout_set = WorkoutSet(
+            session_id=session.id,
+            set_no=workout_repository.next_set_no(db, session.id),
+            video_path=video_path,
+            target_reps=target_reps,
+            rpe=rpe,
+        )
+        return workout_repository.save_set(db, workout_set)
+    except Exception:
+        storage.delete_video(video_path)  # DB 저장이 실패하면 영상도 지운다
+        raise
+
+
+def process_set(set_id: int) -> None:
+    """[백그라운드] 세트 하나를 분석한다.
+
+    요청이 끝나면 요청용 DB 세션은 닫히므로, 여기서는 자기 세션(SessionLocal)을 새로 연다.
+    """
+    db = SessionLocal()
+    try:
+        workout_set = workout_repository.find_set_by_id(db, set_id)
+        if workout_set is None:
+            return
+        user = user_repository.find_by_id(db, workout_set.session.user_id)
+
+        workout_set.status = "PROCESSING"
+        db.commit()
+
+        try:
+            baseline = None  # TODO: GET /api/baseline 만들면 내 기준을 넣는다
+            analysis = analyze(workout_set.video_path)  # 1번
+            verdict = judge(analysis, baseline)  # 2번
+            previous_sets = [
+                {
+                    "set_no": s.set_no,
+                    "rep_count": s.rep_count,
+                    "change_score": s.change_score,
+                    "analysis": s.analysis,
+                    "result": s.result,
+                }
+                for s in workout_set.session.sets
+                if s.status == "DONE" and s.id != workout_set.id
+            ]
+            rec = recommend(
+                {"analysis": analysis, "verdict": verdict},
+                baseline,
+                previous_sets,
+                workout_set.rpe,
+            )
+
+            workout_set.analysis = analysis
+            workout_set.result = {"verdict": verdict, "recommendation": rec}
+            workout_set.rep_count = analysis["rep_count"]
+            workout_set.change_score = rec["change_score"]
+            workout_set.rest_sec = rec["rest_sec"]
+            workout_set.next_target_reps = rec["next_target_reps"]
+            workout_set.analyzed_at = datetime.now(timezone.utc)
+            workout_set.status = "DONE"
+            db.commit()
+        except Exception as exc:
+            logger.exception("세트 %s 분석 실패", set_id)
+            db.rollback()
+            workout_set.status = "FAILED"
+            # 분석 쪽에서 error_code 를 단 예외를 던지면 그 코드를 쓴다 (예: 사람이 안 보임)
+            workout_set.error_code = getattr(exc, "error_code", "ANALYSIS_FAILED")
+            db.commit()
+
+        # 성공이든 실패든, 설정이 켜져 있으면 영상은 지운다 (수치만 남김)
+        if user is not None and user.delete_video_after_analysis:
+            storage.delete_video(workout_set.video_path)
+            workout_set.video_path = None
+            db.commit()
+    finally:
+        db.close()
