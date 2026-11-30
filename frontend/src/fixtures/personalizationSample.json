@@ -1,0 +1,92 @@
+{
+  "recommendation_status": "촬영 조건 비교 경고가 있어 영상 기반 개인화 결과를 참고용으로만 사용",
+  "baseline": {
+    "baseline_reps": 8,
+    "features": {
+      "range_of_motion": {
+        "median": 108.65,
+        "mean": 108.48,
+        "std": 3.8329,
+        "count": 8
+      },
+      "duration_sec": {
+        "median": 1.68,
+        "mean": 1.675,
+        "std": 0.0396,
+        "count": 8
+      },
+      "descent_duration_sec": {
+        "median": 0.88,
+        "mean": 0.895,
+        "std": 0.0207,
+        "count": 8
+      },
+      "ascent_duration_sec": {
+        "median": 0.72,
+        "mean": 0.7,
+        "std": 0.0302,
+        "count": 8
+      },
+      "mean_torso_angle": {
+        "median": 41.455,
+        "mean": 41.285,
+        "std": 1.3618,
+        "count": 8
+      },
+      "bottom_torso_angle": {
+        "median": 55.015,
+        "mean": 54.7263,
+        "std": 1.5372,
+        "count": 8
+      }
+    }
+  },
+  "performance": {
+    "within_set_trend": {
+      "available": false,
+      "repetitions": 3,
+      "score": null,
+      "status": "반복 수 부족으로 세트 내 추세를 계산하지 않음"
+    },
+    "performance_change_score": 50.0,
+    "repetitions_analyzed": 3
+  },
+  "fatigue": {
+    "score": 53.33,
+    "subjective_input": 6.0
+  },
+  "rest_recommendation": {
+    "recommended_rest_sec": 125,
+    "explanation": "입력 피로도 또는 영상상 수행 변화가 중간 수준이어서 휴식 시간을 늘려 추천했습니다."
+  },
+  "capture_warnings": [
+    "Current median ROM differs from baseline by 49.6%. Check squat depth, camera view, and recording conditions before interpreting this as performance decline.",
+    "Current median bottom torso angle differs from baseline by 33.9 degrees. Camera position/viewpoint may differ; torso-angle comparison may be unreliable."
+  ],
+  "reps": [
+    {
+      "rep_index": 1,
+      "min_knee_angle": 96.59,
+      "range_of_motion": 49.63,
+      "duration_sec": 1.3,
+      "ascent_duration_sec": 0.43,
+      "bottom_torso_angle": 21.23
+    },
+    {
+      "rep_index": 2,
+      "min_knee_angle": 92.7,
+      "range_of_motion": 54.76,
+      "duration_sec": 1.37,
+      "ascent_duration_sec": 0.47,
+      "bottom_torso_angle": 20.66
+    },
+    {
+      "rep_index": 3,
+      "min_knee_angle": 93.6,
+      "range_of_motion": 55.58,
+      "duration_sec": 1.23,
+      "ascent_duration_sec": 0.4,
+      "bottom_torso_angle": 21.1
+    }
+  ]
+}

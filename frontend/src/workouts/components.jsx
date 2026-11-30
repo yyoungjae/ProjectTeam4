@@ -1,5 +1,5 @@
 import { dateLabel, numberLabel, timeLabel } from '../core/format.js'
-import { getSessionId, sessionStats } from './session.js'
+import { getSessionId, sessionStart, sessionStats } from './session.js'
 
 export function WorkoutList({ sessions, onOpen }) {
   if (!sessions.length) return <p className="surface muted">완료된 운동 기록이 아직 없어요.</p>
@@ -12,7 +12,7 @@ export function WorkoutList({ sessions, onOpen }) {
         return (
           <button className="surface recent-workout-button" type="button" key={id}
             disabled={id == null} onClick={() => onOpen(id)}>
-            <strong>{dateLabel(item.started_at ?? item.created_at)}</strong>
+            <strong>{dateLabel(sessionStart(item))}</strong>
             <span>{numberLabel(stats.sets, '세트')} · 총 {numberLabel(stats.reps, '회')} · {timeLabel(stats.duration)}</span>
           </button>
         )

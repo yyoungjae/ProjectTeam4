@@ -1,3 +1,7 @@
+import personalizationSample from './fixtures/personalizationSample.json'
+import { effortLabels } from './workouts/constants.js'
+
+const { reps: reportReps, ...sampleReport } = personalizationSample
 const analysisTimeMs = 2500
 const dayMs = 24 * 60 * 60 * 1000
 
@@ -16,9 +20,10 @@ function checkSignal(signal) {
   signal?.throwIfAborted()
 }
 
-function makeSet(sessionId, setNumber, { target_reps, rpe, time, complete }) {
+function makeSet(sessionId, setNumber, { target_reps, rpe, time, complete, use_sample = false }) {
+  const report = use_sample ? sampleReport : null
   const repData = sampleReps[(setNumber - 1) % sampleReps.length]
-  const reps = repData.map(([angle, duration], index) => ({
+  const reps = report ? reportReps : repData.map(([angle, duration], index) => ({
     rep_index: index + 1,
     min_knee_angle: angle,
     duration_sec: duration,
@@ -33,14 +38,18 @@ function makeSet(sessionId, setNumber, { target_reps, rpe, time, complete }) {
       rep_count: reps.length,
       target_reps,
       rpe,
-      recommended_rest_seconds: 60 + rpe * 10,
-      next_target_reps: target_reps,
-      change_score: Number((0.08 + setNumber * 0.03 + rpe / 50).toFixed(2)),
+      recommended_rest_seconds: report?.rest_recommendation.recommended_rest_sec ?? 60 + rpe * 10,
+      next_target_reps: report ? null : target_reps,
+      change_score: report?.performance.performance_change_score ?? 8 + setNumber * 3 + rpe * 2,
       reps,
-      feedback: [{
+      feedback: report ? [{
+        title: '촬영 조건 확인',
+        message: '다음에는 기준 영상과 같은 위치와 각도에서 측면을 촬영해 보세요.',
+      }] : [{
         title: '동작 속도 유지하기',
         message: '다음 세트에서도 내려가고 올라오는 속도를 일정하게 유지해 보세요.',
       }],
+      ...(report ? { personalization_report: report } : {}),
     },
   }
 }
@@ -73,6 +82,7 @@ function publicSet(entry, now) {
 function publicSession(session, now) {
   const sets = session.sets.map((entry) => publicSet(entry, now))
   const completed = sets.filter((set) => set.status === 'completed')
+  const totalChangeScore = completed.reduce((sum, set) => sum + set.change_score, 0)
   return {
     session_id: session.id,
     started_at: new Date(session.startedAt).toISOString(),
@@ -80,6 +90,7 @@ function publicSession(session, now) {
     status: session.endedAt === null ? 'in_progress' : 'completed',
     set_count: completed.length,
     total_reps: completed.reduce((sum, set) => sum + set.rep_count, 0),
+    avg_change_score: completed.length ? Number((totalChangeScore / completed.length).toFixed(2)) : null,
     duration_seconds: Math.max(0, Math.floor(((session.endedAt ?? now) - session.startedAt) / 1000)),
     sets,
   }
@@ -98,7 +109,7 @@ function buildBaseline(entry) {
 }
 
 export function createDemoApi() {
-  const profile = { nickname: '폼핏 러너', email: 'demo@formfit.local' }
+  const profile = { nickname: '폼핏 러너', email: 'demo@formfit.local', delete_video_after_analysis: true }
   const runs = [2, 4, 6].map((daysAgo, index) => {
     const startedAt = Date.now() - daysAgo * dayMs
     const endedAt = startedAt + (18 + index * 3) * 60 * 1000
@@ -108,7 +119,7 @@ export function createDemoApi() {
       const entry = makeSet(session.id, i + 1, {
         target_reps: 10, rpe: 3 + (index % 2), time: endedAt, complete: true,
       })
-      entry.result.change_score = Number((0.28 - index / 25 + i / 50).toFixed(2))
+      entry.result.change_score = 28 - index * 4 + i * 2
       session.sets.push(entry)
     }
     return session
@@ -148,6 +159,19 @@ export function createDemoApi() {
       return personalBaseline ? { ...personalBaseline } : null
     },
 
+    async usePresetBaseline(signal) {
+      checkSignal(signal)
+      const reference = sampleReport.baseline.features
+      personalBaseline = {
+        source: 'preset',
+        min_knee_angle: Math.min(...sampleReps[0].map(([angle]) => angle)),
+        torso_angle: reference.mean_torso_angle.mean,
+        duration_sec: reference.duration_sec.mean,
+        created_at: new Date().toISOString(),
+      }
+      return { ...personalBaseline }
+    },
+
     async sessions({ size = 20, page = 1, signal } = {}) {
       checkSignal(signal)
       const workouts = completedSessions()
@@ -176,8 +200,8 @@ export function createDemoApi() {
 
       if (session.endedAt !== null) throw demoError(409, 'SESSION_ENDED', '이미 종료된 운동이에요.')
       if (!video && !use_sample) throw demoError(400, 'VIDEO_REQUIRED', '영상 파일을 선택해 주세요.')
-      if (!Number.isInteger(rpe) || rpe < 1 || rpe > 5) {
-        throw demoError(400, 'INVALID_RPE', '체감 피로도는 1~5 사이에서 선택해 주세요.')
+      if (!Number.isInteger(rpe) || rpe < 1 || rpe > effortLabels.length) {
+        throw demoError(400, 'INVALID_RPE', `체감 피로도는 1~${effortLabels.length}점 중에서 선택해 주세요.`)
       }
 
       const time = Date.now()
@@ -185,7 +209,7 @@ export function createDemoApi() {
         throw demoError(409, 'SET_PROCESSING', '앞선 세트의 분석이 진행 중이에요.')
       }
 
-      const entry = makeSet(session.id, session.sets.length + 1, { target_reps, rpe, time, complete: false })
+      const entry = makeSet(session.id, session.sets.length + 1, { target_reps, rpe, time, complete: false, use_sample })
       session.sets.push(entry)
       return { set_id: entry.result.set_id, status: 'queued' }
     },
@@ -194,7 +218,7 @@ export function createDemoApi() {
       checkSignal(signal)
       const entry = getSet(id)
       const progress = setState(entry, Date.now())
-      if (progress.status === 'completed' && personalBaseline === null) personalBaseline = buildBaseline(entry)
+      if (progress.status === 'completed' && personalBaseline === null && !entry.result.personalization_report) personalBaseline = buildBaseline(entry)
       return { set_id: entry.result.set_id, ...progress }
     },
 
@@ -203,7 +227,7 @@ export function createDemoApi() {
       const entry = getSet(id)
       const result = publicSet(entry, Date.now())
       if (result.status !== 'completed') throw demoError(409, 'SET_PROCESSING', '세트 분석이 진행 중이에요.')
-      if (personalBaseline === null) personalBaseline = buildBaseline(entry)
+      if (personalBaseline === null && !entry.result.personalization_report) personalBaseline = buildBaseline(entry)
       return result
     },
 
@@ -218,25 +242,17 @@ export function createDemoApi() {
       return publicSession(session, now)
     },
 
-    async progress(signal) {
-      checkSignal(signal)
-      const items = completedSessions().slice(0, 8).reverse()
-        .filter((session) => session.sets.length > 0)
-        .map((session) => ({
-          date: new Date(session.endedAt).toISOString(),
-          change_score: Number((session.sets.reduce((sum, entry) => sum + entry.result.change_score, 0) / session.sets.length).toFixed(2)),
-        }))
-      return { items }
-    },
-
     async me(signal) {
       checkSignal(signal)
       return { ...profile }
     },
 
-    async updateMe({ nickname }) {
-      if (!nickname?.trim()) throw demoError(400, 'NICKNAME_REQUIRED', '닉네임을 입력해 주세요.')
-      profile.nickname = nickname.trim()
+    async updateMe({ nickname, delete_video_after_analysis }) {
+      if (nickname !== undefined) {
+        if (nickname.trim().length < 2) throw demoError(400, 'INVALID_NICKNAME', '닉네임을 2자 이상 입력해 주세요.')
+        profile.nickname = nickname.trim()
+      }
+      if (typeof delete_video_after_analysis === 'boolean') profile.delete_video_after_analysis = delete_video_after_analysis
       return { ...profile }
     },
 

@@ -8,6 +8,7 @@ export default function HomeScreen({
   startWorkout,
   active,
   baseline,
+  demo,
   go,
   history,
   openWorkout,
@@ -15,18 +16,20 @@ export default function HomeScreen({
   return (
     <div className="screen-stack">
       <header className="screen-header">
-        <h1>스쿼트 코치</h1>
+        <h1>FormFit</h1>
         <p className="muted">오늘도 스쿼트 해볼까요?</p>
       </header>
       <section className="hero-card">
-        <p className="eyebrow">템포 스쿼트</p>
-        <h2>세트마다 측면 영상을 올리고 자세와 휴식 시간을 확인하세요</h2>
+        <h2>나의 운동 영상을 업로드하고 피드백을 확인하세요</h2>
         <button className="coach-button coach-button--light" type="button" disabled={pending || loading} onClick={startWorkout}>
           {pending ? '불러오는 중…' : getSessionId(active) != null ? '운동 이어하기' : '운동 시작'}
         </button>
       </section>
       <section className="surface panel-heading">
-        <div><h2>개인 기준 동작</h2><p className="muted">{baseline ? dateLabel(baseline.created_at) + ' 기준' : '아직 등록된 기준 동작이 없어요.'}</p></div>
+        <div>
+          <h2>나의 기준 자세</h2>
+          <p className="muted">{baseline ? dateLabel(baseline.created_at) + ' 기준' : demo ? '아직 등록된 기준 동작이 없어요.' : '기준 저장 기능을 준비 중이에요.'}</p>
+        </div>
         {baseline && <button className="text-button" type="button" disabled={pending} onClick={() => go('profile')}>보기</button>}
       </section>
       <section className="recent-workout">

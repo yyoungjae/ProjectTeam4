@@ -1,9 +1,10 @@
-import { effortLabels } from "./constants.js"
+import { useRef } from 'react'
+import { effortLabels, MAX_TARGET_REPS, VIDEO_EXTENSIONS, VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from './constants.js'
 
 export default function SetInputScreen({
   pending,
-  go,
-  result,
+  onBack,
+  calibrating,
   setNumber,
   handleAnalyze,
   video,
@@ -11,7 +12,6 @@ export default function SetInputScreen({
   handleVideoChange,
   previewUrl,
   videoState,
-  validateDuration,
   setVideoState,
   videoError,
   demo,
@@ -21,19 +21,21 @@ export default function SetInputScreen({
   rpe,
   setRpe,
 }) {
+  const cameraInput = useRef(null)
+
   return (
     <>
       <header className="screen-header screen-header--back">
         <button className="back-button" type="button" aria-label="이전 화면" disabled={pending}
-          onClick={() => go(result ? 'result' : 'home')}>‹</button>
-        <h1>{setNumber}세트</h1>
+          onClick={onBack}>‹</button>
+        <h1>{calibrating ? '나만의 기준 정하기' : `${setNumber}세트`}</h1>
       </header>
       <form id="set-form" className="screen-stack" onSubmit={handleAnalyze}>
         <section className="surface video-guide">
           <h2>촬영 가이드</h2>
           <ul className="guide-list">
             <li>몸 전체가 보이게 옆에서 촬영하세요.</li>
-            <li>MP4·MOV, 3~90초, 200MB 이하</li>
+            <li>{VIDEO_FORMAT_LABEL}, {VIDEO_LIMIT_MB}MB 이하</li>
           </ul>
         </section>
         <div className="video-panel">
@@ -41,18 +43,24 @@ export default function SetInputScreen({
             <span className="upload-symbol" aria-hidden="true">↑</span>
             <strong>{video ? '영상 바꾸기' : '영상 파일 선택'}</strong>
             {video && <span className="video-picker-name">{video.name}</span>}
-            <input type="file" accept=".mp4,.mov,video/mp4,video/quicktime" ref={fileInput}
+            <input type="file" accept={VIDEO_EXTENSIONS.join(',')} ref={fileInput}
               aria-label="스쿼트 영상 파일" disabled={pending} onChange={handleVideoChange} />
           </label>
+          {calibrating && (
+            <div className="preview-message">
+              <input ref={cameraInput} type="file" accept="video/*" capture="environment" hidden onChange={handleVideoChange} />
+              <button className="text-button" type="button" disabled={pending} onClick={() => cameraInput.current?.click()}>
+                카메라로 촬영
+              </button>
+            </div>
+          )}
           {previewUrl && videoState !== 'server-check' && (
             <video key={previewUrl} src={previewUrl} controls playsInline preload="metadata"
-              aria-label="선택한 영상 미리보기" onLoadedMetadata={validateDuration}
-              onError={() => setVideoState((state) => state === 'invalid' ? state : 'server-check')} />
+              aria-label="선택한 영상 미리보기" onError={() => setVideoState('server-check')} />
           )}
-          {videoState === 'checking' && <p className="preview-message" role="status">영상 길이를 확인하고 있어요.</p>}
           {videoState === 'server-check' && <p className="preview-message" role="status">브라우저에서 미리 볼 수 없어요. 파일은 선택되어 있습니다.</p>}
           {videoError && <p className="notice notice--error" role="alert">{videoError}</p>}
-          {demo && (
+          {demo && !calibrating && (
             <div className="preview-message">
               <button className="text-button" type="button" disabled={pending} onClick={handleSampleAnalyze}>
                 영상 없이 시연
@@ -65,7 +73,7 @@ export default function SetInputScreen({
           <div className="stepper">
             <button type="button" aria-label="목표 횟수 줄이기" disabled={pending || target <= 1} onClick={() => setTarget(target - 1)}>−</button>
             <output aria-label="목표 횟수">{target}</output>
-            <button type="button" aria-label="목표 횟수 늘리기" disabled={pending || target >= 99} onClick={() => setTarget(target + 1)}>+</button>
+            <button type="button" aria-label="목표 횟수 늘리기" disabled={pending || target >= MAX_TARGET_REPS} onClick={() => setTarget(target + 1)}>+</button>
           </div>
         </section>
         <fieldset className="surface fatigue-card" disabled={pending}>

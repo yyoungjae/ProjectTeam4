@@ -55,6 +55,10 @@
   letter-spacing: -.04em;
 }
 
+.screen-header--baseline-setup h1 {
+  font-size: clamp(1.25rem, 5.5vw, 1.5rem);
+}
+
 .app-topline p,
 .screen-header small {
   color: var(--muted);
@@ -926,4 +930,26 @@ video {
       transform: translateY(0);
     }
   }
+}
+
+.report-table-scroll {
+  overflow-x: auto;
+}
+
+.report-table td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-details > summary {
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.report-details[open] > summary {
+  margin-bottom: 5px;
+}
+
+.report-help {
+  margin-top: 4px;
 }

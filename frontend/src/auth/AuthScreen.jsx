@@ -12,7 +12,7 @@ export default function AuthScreen({
     <>
       <header className="auth-brand">
         <div className="auth-mark" aria-hidden="true">F</div>
-        <h1>{screen === 'signup' ? 'FormFit 회원가입' : '스쿼트 코치'}</h1>
+        <h1>{screen === 'signup' ? 'FormFit 회원가입' : 'FormFit'}</h1>
         <p className="muted">영상으로 자세를 확인하고 다음 세트까지의 휴식 시간을 알아보세요.</p>
       </header>
 
@@ -20,18 +20,19 @@ export default function AuthScreen({
         {screen === 'signup' && (
           <label className="field">
             <span>닉네임</span>
-            <input value={credentials.nickname} autoComplete="nickname" required
+            <input value={credentials.nickname} autoComplete="nickname" minLength={2} maxLength={50} required
               onChange={(event) => setCredentials({ ...credentials, nickname: event.target.value })} />
           </label>
         )}
         <label className="field">
           <span>이메일</span>
-          <input type="email" placeholder="you@example.com" value={credentials.email} autoComplete="email" required
+          <input type="email" placeholder="you@example.com" value={credentials.email} autoComplete="email" maxLength={255} required
             onChange={(event) => setCredentials({ ...credentials, email: event.target.value })} />
         </label>
         <label className="field">
           <span>비밀번호</span>
           <input type="password" minLength={screen === 'signup' ? 8 : undefined}
+            maxLength={screen === 'signup' ? 72 : undefined}
             placeholder={screen === 'signup' ? '8자 이상' : '비밀번호 입력'}
             autoComplete={screen === 'signup' ? 'new-password' : 'current-password'} value={credentials.password} required
             onChange={(event) => setCredentials({ ...credentials, password: event.target.value })} />
@@ -46,7 +47,7 @@ export default function AuthScreen({
           {screen === 'signup' ? '이미 계정이 있나요? 로그인' : '처음이신가요? 회원가입'}
         </button>
         <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={startDemo}>
-          로그인 없이 시연 보기
+          {screen === 'signup' ? '회원가입 흐름 시연' : '로그인 없이 시연 보기'}
         </button>
       </div>
     </>

@@ -1,4 +1,5 @@
 import { dateLabel, numberLabel } from "../core/format.js"
+import { VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from '../workouts/constants.js'
 
 export default function ProfileScreen({
   profile,
@@ -7,6 +8,7 @@ export default function ProfileScreen({
   setEditingProfile,
   editingProfile,
   saveProfile,
+  saveVideoPreference,
   nickname,
   baseline,
   loading,
@@ -32,14 +34,14 @@ export default function ProfileScreen({
             </div>
             {editingProfile && (
               <form className="screen-stack" onSubmit={saveProfile}>
-                <label className="field"><span>닉네임</span><input value={nickname} onChange={(event) => setNickname(event.target.value)} required /></label>
-                <button className="coach-button" type="submit" disabled={pending || !nickname.trim()}>{pending ? '저장 중…' : '저장'}</button>
+                <label className="field"><span>닉네임</span><input value={nickname} minLength={2} maxLength={50} onChange={(event) => setNickname(event.target.value)} required /></label>
+                <button className="coach-button" type="submit" disabled={pending || nickname.trim().length < 2}>{pending ? '저장 중…' : '저장'}</button>
               </form>
             )}
           </section>
         )}
         <section className="surface screen-stack">
-          <div><h2>개인 기준 동작</h2><p className="muted">{baseline ? dateLabel(baseline.created_at) + '에 만든 기준이에요.' : '기준으로 쓸 운동을 먼저 완료해 주세요.'}</p></div>
+          <div><h2>개인 기준 동작</h2><p className="muted">{baseline ? dateLabel(baseline.created_at) + '에 만든 기준이에요.' : demo ? '기준으로 쓸 운동을 먼저 완료해 주세요.' : '기준 저장 기능을 준비 중이에요.'}</p></div>
           {baseline && (
             <dl className="baseline-metrics">
               <div><dt>최저 무릎 각도</dt><dd>{numberLabel(baseline.min_knee_angle, '°', 1)}</dd></div>
@@ -47,13 +49,22 @@ export default function ProfileScreen({
               <div><dt>반복 시간</dt><dd>{numberLabel(baseline.duration_sec, '초', 2)}</dd></div>
             </dl>
           )}
-          <button className="coach-button coach-button--secondary" type="button" disabled={pending || loading} onClick={rebuildBaseline}>
-            {pending ? '처리 중…' : baseline ? '기준 다시 만들기' : '개인 기준 만들기'}
-          </button>
+          {demo && (
+            <button className="coach-button coach-button--secondary" type="button" disabled={pending || loading} onClick={rebuildBaseline}>
+              {pending ? '처리 중…' : baseline ? '기준 다시 만들기' : '개인 기준 만들기'}
+            </button>
+          )}
         </section>
+        {typeof profile?.delete_video_after_analysis === 'boolean' && (
+          <label className="surface panel-heading">
+            <span>분석 후 영상 삭제</span>
+            <input type="checkbox" checked={profile.delete_video_after_analysis} disabled={pending}
+              onChange={(event) => saveVideoPreference(event.target.checked)} />
+          </label>
+        )}
         <section className="surface profile-actions">
           <button className="text-button" type="button" aria-expanded={showGuide} onClick={() => setShowGuide(!showGuide)}>촬영 가이드 {showGuide ? '닫기' : '보기'}</button>
-          {showGuide && <p className="muted">몸 전체가 보이도록 측면에서 찍은 3~90초 길이의 MP4 또는 MOV 영상을 준비하세요.</p>}
+          {showGuide && <p className="muted">몸 전체가 보이도록 측면에서 촬영하세요. {VIDEO_FORMAT_LABEL} 형식의 {VIDEO_LIMIT_MB}MB 이하 영상을 올릴 수 있어요.</p>}
         </section>
         <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={logout}>{demo ? '시연 종료' : '로그아웃'}</button>
       </div>

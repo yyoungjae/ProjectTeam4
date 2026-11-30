@@ -1,6 +1,7 @@
 import { listFrom } from '../core/response.js'
 
-export function normalizeSetResult(result) {
+export function normalizeSetResult(detail) {
+  const result = { ...detail.result, ...detail }
   const { analysis, recommendation, verdict } = result
   const rawReps = analysis?.reps ?? result.reps ?? result.rep_details
   const reps = listFrom(rawReps, 'reps')

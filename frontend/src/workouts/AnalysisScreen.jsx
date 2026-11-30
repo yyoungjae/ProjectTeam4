@@ -6,6 +6,8 @@ export default function AnalysisScreen({
   demo,
   analysisStep,
 }) {
+  const steps = demo ? stages : ['영상 업로드 완료', '서버에서 영상 분석 중']
+
   return (
     <>
       <header className="analysis-heading">
@@ -15,7 +17,7 @@ export default function AnalysisScreen({
       </header>
       {!analysisError ? (
         <ol className="surface analysis-steps" aria-label="분석 진행 단계">
-          {stages.map((stage, index) => (
+          {steps.map((stage, index) => (
             <li key={stage} className={index <= analysisStep ? 'step-reached' : ''}
               aria-current={index === analysisStep ? 'step' : undefined}>
               <span className={index < analysisStep ? 'step-dot step-dot--done' : 'step-dot'} aria-hidden="true">
