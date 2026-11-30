@@ -16,3 +16,8 @@ def get_me(user: CurrentUser):
 @router.patch("/me", response_model=UserResponse)
 def update_me(req: UserUpdateRequest, user: CurrentUser, db: DbSession):
     return service.update_me(db, user, req)
+
+
+@router.delete("/me", status_code=204)
+def delete_me(user: CurrentUser, db: DbSession):
+    service.delete_me(db, user)

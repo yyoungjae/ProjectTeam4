@@ -5,6 +5,7 @@
 """
 
 import os
+import shutil
 import uuid
 
 from fastapi import UploadFile
@@ -44,3 +45,9 @@ def save_video(video: UploadFile, user_id: int, session_id: int) -> str:
 def delete_video(path: str | None) -> None:
     if path and os.path.exists(path):
         os.remove(path)
+
+
+def delete_user_videos(user_id: int) -> None:
+    """한 유저의 영상 폴더를 통째로 지운다 (회원 탈퇴용)."""
+    folder = os.path.join(settings.UPLOAD_DIR, str(user_id))
+    shutil.rmtree(folder, ignore_errors=True)

@@ -13,6 +13,15 @@ class SessionResponse(BaseModel):
     end_time: datetime | None  # None 이면 진행 중
 
 
+class SessionListItem(SessionResponse):
+    """운동 목록/상세에 쓰는 응답. 시간 정보 + 집계값 (분석이 끝난 세트 기준)."""
+
+    set_count: int
+    total_reps: int
+    avg_change_score: float | None  # 끝난 세트가 없으면 null
+    duration_sec: int | None  # 진행 중이면 null
+
+
 class SetSummary(BaseModel):
     """세션 상세 안에 들어가는 세트 요약. (분석 JSON 은 세트 상세에서만 내려준다)"""
 
@@ -30,7 +39,7 @@ class SetSummary(BaseModel):
     created_at: datetime
 
 
-class SessionDetailResponse(SessionResponse):
+class SessionDetailResponse(SessionListItem):
     sets: list[SetSummary]
 
 
