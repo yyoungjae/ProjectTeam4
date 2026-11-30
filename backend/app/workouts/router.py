@@ -8,6 +8,7 @@ from app.core.deps import CurrentUser, DbSession
 from app.workouts import service
 from app.workouts.schemas import (
     SessionDetailResponse,
+    SessionListItem,
     SessionResponse,
     SetDetailResponse,
     SetStatusResponse,
@@ -22,7 +23,7 @@ def start_session(user: CurrentUser, db: DbSession):
     return service.start_session(db, user)
 
 
-@router.get("/api/sessions", response_model=list[SessionResponse])
+@router.get("/api/sessions", response_model=list[SessionListItem])
 def list_sessions(user: CurrentUser, db: DbSession):
     return service.list_sessions(db, user)
 

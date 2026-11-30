@@ -55,3 +55,10 @@ def save_set(db: Session, workout_set: WorkoutSet) -> WorkoutSet:
     db.commit()
     db.refresh(workout_set)
     return workout_set
+
+
+def delete_all_by_user(db: Session, user_id: int) -> None:
+    """유저의 세션을 전부 지운다. 세트는 relationship 의 cascade 로 같이 지워진다.
+    commit 은 하지 않는다 (호출한 쪽에서 한 번에 commit)."""
+    for workout_session in find_sessions_by_user(db, user_id):
+        db.delete(workout_session)
