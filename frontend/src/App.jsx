@@ -18,6 +18,12 @@ import { getSessionId, getSetId, getSets, isFailed, isReady, isSessionEnded, sta
 import './App.css'
 
 const tokenKey = 'formfit-access-token'
+const analysisErrorMessages = {
+  VIDEO_UNREADABLE: '영상을 읽을 수 없어요. 재생되는 영상으로 다시 올려 주세요.',
+  POSE_NOT_VISIBLE: '어깨부터 발목까지 안정적으로 보이는 측면 영상을 다시 올려 주세요.',
+  NO_SQUAT_REPS: '완료된 스쿼트를 찾지 못했어요. 서 있는 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.',
+  ANALYZER_UNAVAILABLE: '서버의 자세 분석 모델을 불러오지 못했어요. 서버 설정을 확인해 주세요.',
+}
 const tabs = [
   ['home', '⌂', '홈'],
   ['history', '▥', '기록'],
@@ -127,11 +133,11 @@ function App() {
       const requests = {
         home: () => [
           optional(api.currentSession(signal)),
-          auth.demo ? api.baseline(signal) : null,
+          api.baseline(signal),
           api.sessions({ signal }),
         ],
         history: () => [api.sessions({ signal })],
-        profile: () => [api.me(signal), auth.demo ? api.baseline(signal) : null],
+        profile: () => [api.me(signal), api.baseline(signal)],
       }
       const replies = await Promise.allSettled(requests[screen]())
       if (signal.aborted) return
@@ -182,7 +188,7 @@ function App() {
         const status = statusOf(data)
         if (isFailed(status)) {
           window.clearTimeout(timeout)
-          setAnalysisError(data?.message ?? data?.error?.message ?? '영상을 분석하지 못했어요. 전신이 보이는 측면 영상으로 다시 시도해 주세요.')
+          setAnalysisError(data?.message ?? data?.error?.message ?? analysisErrorMessages[data?.error_code] ?? '영상을 분석하지 못했어요. 전신이 보이는 측면 영상으로 다시 시도해 주세요.')
           return
         }
 
@@ -191,16 +197,22 @@ function App() {
           if (controller.signal.aborted) return
           const analysis = fromField(response, 'result')
           if (!analysis || typeof analysis !== 'object' || Array.isArray(analysis)) throw new Error('서버에서 분석 결과를 받지 못했어요.')
-          if (auth?.demo) {
-            if (calibrating) await api.createBaseline({ set_id: setId }, controller.signal)
-            if (controller.signal.aborted) return
-            const currentBaseline = unwrap(await api.baseline(controller.signal))
-            if (controller.signal.aborted) return
-            setBaseline(fromField(currentBaseline, 'baseline') ?? null)
+          let savedBaseline = fromField(unwrap(await api.baseline(controller.signal)), 'baseline') ?? null
+          let baselineNotice = ''
+          if (calibrating && String(savedBaseline?.set_id) !== String(setId)) {
+            try {
+              savedBaseline = unwrap(await api.createBaseline({ set_id: setId }, controller.signal))
+            } catch (error) {
+              if (error.code !== 'BASELINE_SET_REQUIRED') throw error
+              baselineNotice = error.message
+            }
           }
+          if (controller.signal.aborted) return
+          setBaseline(savedBaseline)
           setResult(normalizeSetResult({
             ...response,
             result: analysis,
+            baseline_notice: baselineNotice,
             set_id: getSetId(analysis) ?? getSetId(response) ?? setId,
             set_number: response?.set_no ?? response?.set_number ?? analysis.set_no ?? analysis.set_number ?? setNumber,
           }))
@@ -292,7 +304,7 @@ function App() {
 
   function choosePresetBaseline() {
     perform(async () => {
-      if (auth?.demo) await api.usePresetBaseline()
+      await api.usePresetBaseline()
       setCalibrating(false)
       go('home')
     }, '기본 기준을 저장하지 못했어요.')
@@ -411,13 +423,13 @@ function App() {
   }
 
   function rebuildBaseline() {
-    if (!auth?.demo) return
     perform(async () => {
       const completed = listFrom(await api.sessions({ size: 5 }), 'sessions')
         .find(isSessionEnded)
       if (!completed || getSessionId(completed) == null) throw new Error('개인 기준으로 사용할 운동을 먼저 완료해 주세요.')
       const response = unwrap(await api.session(getSessionId(completed)))
-      const set = getSets(response?.session ?? response).findLast((item) => isReady(statusOf(item)))
+      const set = getSets(response?.session ?? response)
+        .findLast((item) => isReady(statusOf(item)) && (auth?.demo || item.rep_count >= 5))
       if (getSetId(set) == null) throw new Error('개인 기준으로 사용할 분석 완료 세트가 없어요.')
       await api.createBaseline({ set_id: getSetId(set) })
       const data = unwrap(await api.baseline())
@@ -462,7 +474,6 @@ function App() {
         {screen === 'baseline-setup' && auth && (
           <BaselineSetupScreen
             pending={pending}
-            demo={auth.demo}
             choosePreset={choosePresetBaseline}
             chooseVideo={chooseVideoBaseline}
           />
@@ -475,7 +486,6 @@ function App() {
             startWorkout={startWorkout}
             active={active}
             baseline={baseline}
-            demo={auth?.demo}
             go={go}
             history={history}
             openWorkout={openWorkout}

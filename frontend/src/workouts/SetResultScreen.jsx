@@ -13,16 +13,19 @@ function differenceLabel({ current, reference, unit, digits }) {
 
 export default function SetResultScreen({ result, setNumber, demo, target, rpe, baseline }) {
   const { reps, feedback, personalization_report: personalization } = result
-  const trend = personalization?.performance.within_set_trend
+  const trend = personalization?.performance.within_set_trend ?? result.verdict?.within_set_trend
   const repsNeededForTrend = minRepsForTrend - (trend?.repetitions ?? result.rep_count ?? reps.length)
   const trendMessage = trend?.available === false && (
     repsNeededForTrend > 0 ? `앞으로 ${repsNeededForTrend}회 더해서 내 자세의 추세를 보세요!` : trend.status
   )
   const tip = firstFeedback(feedback)
+  const hasServerReference = result.verdict && Object.hasOwn(result.verdict, 'reference')
+  const comparisonBaseline = hasServerReference ? { values: result.verdict.reference } : baseline
+  const captureWarning = Boolean(result.verdict?.capture_warning)
   const comparisons = personalization
     ? compareWithPersonalization(reps, personalization)
-    : compareWithBaseline(reps, baseline)
-  const isBaselineSet = !personalization && baseline?.set_id != null && String(baseline.set_id) === String(result.set_id)
+    : compareWithBaseline(reps, comparisonBaseline)
+  const isBaselineSet = !personalization && baseline?.set_id != null && String(baseline.set_id) === String(result.set_id) && !result.verdict?.reference
   const hasKneeAngle = !personalization && reps.some((rep) => Number.isFinite(rep.min_knee_angle))
   const hasThighAngle = !personalization && reps.some((rep) => Number.isFinite(rep.min_thigh_angle))
   const effort = result.rpe ?? rpe
@@ -46,6 +49,15 @@ export default function SetResultScreen({ result, setNumber, demo, target, rpe, 
           )}
         </section>
         {result.recommendation?.reason && <p className="muted">{result.recommendation.reason}</p>}
+        {result.baseline_notice && <p className="notice notice--error">{result.baseline_notice}</p>}
+        {!personalization && trend && (
+          <section className="surface analysis-card">
+            <h2>세트 내 추세</h2>
+            {trend.available
+              ? <p>초반 대비 후반 변화 점수 {numberLabel(trend.score, '', 1)} / 100</p>
+              : <p className="muted">{trendMessage}</p>}
+          </section>
+        )}
 
         {personalization && (
           <section className="surface analysis-card">
@@ -63,7 +75,7 @@ export default function SetResultScreen({ result, setNumber, demo, target, rpe, 
         )}
 
         <section className="surface analysis-card">
-          <h2>이번 세트 핵심 피드백</h2>
+          <h2>이번 세트의 피드백</h2>
           {tip ? (
             <div>
               <strong>{tip.title}</strong>
@@ -74,11 +86,12 @@ export default function SetResultScreen({ result, setNumber, demo, target, rpe, 
 
         <section className="surface analysis-card">
           <h2>개인 기준과 비교</h2>
+          {captureWarning && <p className="notice notice--error">기준 영상과 차이가 커요. 같은 위치와 각도에서 촬영했는지 확인해 주세요.</p>}
           {personalization && (
             <p className="muted">기준 {personalization.baseline.baseline_reps}회와 이번 세트 {reps.length}회의 중앙값을 비교해요.</p>
           )}
           {isBaselineSet && <p className="muted">이번 세트를 기준으로 삼았어요. 다음 세트부터 차이를 확인할 수 있어요.</p>}
-          {!isBaselineSet && comparisons.length > 0 && (
+          {!isBaselineSet && !captureWarning && comparisons.length > 0 && (
             <div className="report-table-scroll">
               <table className="rep-table report-table">
                 <thead>

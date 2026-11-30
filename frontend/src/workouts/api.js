@@ -45,6 +45,9 @@ function createSetFormData({ video, rpe, target_reps } = {}) {
 export function createWorkoutApi(request) {
   return {
     currentSession: (signal) => request('/sessions/current', { signal }),
+    baseline: (signal) => request('/baseline', { signal }),
+    usePresetBaseline: (signal) => request('/baseline', { method: 'POST', body: { source: 'preset' }, signal }),
+    createBaseline: (body, signal) => request('/baseline', { method: 'POST', body, signal }),
     sessions: ({ signal } = {}) => request('/sessions', { signal }),
     createSession: (payload, signal) => request('/sessions', { method: 'POST', body: payload, signal }),
     session: (id, signal) => request('/sessions/' + pathId(id), { signal }),

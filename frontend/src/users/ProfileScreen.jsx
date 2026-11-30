@@ -18,6 +18,8 @@ export default function ProfileScreen({
   logout,
   demo,
 }) {
+  const baselineValues = baseline?.values ?? baseline
+
   return (
     <>
       <header className="screen-header"><h1>내 정보</h1></header>
@@ -41,19 +43,17 @@ export default function ProfileScreen({
           </section>
         )}
         <section className="surface screen-stack">
-          <div><h2>개인 기준 동작</h2><p className="muted">{baseline ? dateLabel(baseline.created_at) + '에 만든 기준이에요.' : demo ? '기준으로 쓸 운동을 먼저 완료해 주세요.' : '기준 저장 기능을 준비 중이에요.'}</p></div>
+          <div><h2>개인 기준 동작</h2><p className="muted">{baseline?.source === 'preset' ? '팀 예시 영상의 기준을 사용하고 있어요.' : baseline ? dateLabel(baseline.created_at) + '에 만든 기준이에요.' : '기준으로 쓸 운동을 먼저 완료해 주세요.'}</p></div>
           {baseline && (
             <dl className="baseline-metrics">
-              <div><dt>최저 무릎 각도</dt><dd>{numberLabel(baseline.min_knee_angle, '°', 1)}</dd></div>
-              <div><dt>상체 기울기</dt><dd>{numberLabel(baseline.torso_angle, '°', 1)}</dd></div>
-              <div><dt>반복 시간</dt><dd>{numberLabel(baseline.duration_sec, '초', 2)}</dd></div>
+              <div><dt>최저 무릎 각도</dt><dd>{numberLabel(baselineValues.min_knee_angle, '°', 1)}</dd></div>
+              <div><dt>상체 기울기</dt><dd>{numberLabel(baselineValues.bottom_torso_angle ?? baselineValues.torso_angle, '°', 1)}</dd></div>
+              <div><dt>반복 시간</dt><dd>{numberLabel(baselineValues.duration_sec, '초', 2)}</dd></div>
             </dl>
           )}
-          {demo && (
-            <button className="coach-button coach-button--secondary" type="button" disabled={pending || loading} onClick={rebuildBaseline}>
-              {pending ? '처리 중…' : baseline ? '기준 다시 만들기' : '개인 기준 만들기'}
-            </button>
-          )}
+          <button className="coach-button coach-button--secondary" type="button" disabled={pending || loading} onClick={rebuildBaseline}>
+            {pending ? '처리 중…' : baseline ? '기준 다시 만들기' : '개인 기준 만들기'}
+          </button>
         </section>
         {typeof profile?.delete_video_after_analysis === 'boolean' && (
           <label className="surface panel-heading">

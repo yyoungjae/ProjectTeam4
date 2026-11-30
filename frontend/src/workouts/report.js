@@ -1,4 +1,16 @@
 export function compareWithBaseline(reps, baseline) {
+  if (baseline?.values) {
+    return [
+      ['min_knee_angle', '최저 무릎 각도', '°', 1],
+      ['bottom_torso_angle', '최저점 상체 각도', '°', 1],
+      ['range_of_motion', '동작 범위', '°', 1],
+      ['duration_sec', '반복 시간', '초', 2],
+    ].map(([key, label, unit, digits]) => ({
+      label, unit, digits,
+      current: median(reps.map((rep) => rep[key]).filter(Number.isFinite)),
+      reference: baseline.values[key],
+    })).filter(({ current, reference }) => Number.isFinite(current) && Number.isFinite(reference))
+  }
   const values = baseline?.values ?? baseline
   const kneeAngles = reps.map((rep) => rep.min_knee_angle).filter(Number.isFinite)
   const thighAngles = reps.map((rep) => rep.min_thigh_angle).filter(Number.isFinite)
