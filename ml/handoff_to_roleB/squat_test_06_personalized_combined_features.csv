@@ -1,0 +1,11 @@
+﻿rep_id,start_angle,start_angle_source,min_knee_angle,range_of_motion,duration_sec,descent_duration_sec,ascent_duration_sec,descent_frames,ascent_frames,total_rep_frames_x,valid_knee_frames,knee_valid_ratio,mean_torso_angle,max_torso_angle,min_torso_angle,bottom_frame,bottom_torso_angle,analyzed_frames,torso_tilt_plane,mean_signed_torso_angle,mean_forward_torso_angle,total_rep_frames_y,valid_torso_frames,torso_valid_ratio,torso_data_available
+1,176.33,attempt_peak,52.3,124.03,2.2,1.03,1.1,32,34,67,67,1.0,25.07,38.87,3.32,85,38.34,67,side_projection,25.07,,67,67,1.0,True
+2,170.06,attempt_peak,55.09,114.96,2.53,1.47,1.0,45,31,77,77,1.0,22.72,38.7,3.45,165,38.7,77,side_projection,22.72,,77,77,1.0,True
+3,172.24,attempt_peak,57.45,114.79,2.7,1.27,1.37,39,42,82,82,1.0,19.87,40.08,0.81,236,39.57,82,side_projection,19.87,,82,82,1.0,True
+4,173.01,attempt_peak,50.53,122.48,2.53,1.23,1.23,38,38,77,77,1.0,22.01,42.06,0.94,317,41.74,77,side_projection,22.01,,77,77,1.0,True
+5,172.78,attempt_peak,51.41,121.37,2.43,1.17,1.2,36,37,74,74,1.0,22.28,40.95,1.52,392,39.69,74,side_projection,22.28,,74,74,1.0,True
+6,176.72,attempt_peak,49.52,127.2,2.57,1.23,1.27,38,39,78,78,1.0,22.17,41.14,2.58,468,40.59,78,side_projection,22.17,,78,78,1.0,True
+7,172.46,attempt_peak,53.07,119.4,2.33,1.07,1.2,33,37,71,71,1.0,22.77,37.31,2.3,541,37.12,71,side_projection,22.77,,71,71,1.0,True
+8,175.7,attempt_peak,55.78,119.92,2.47,1.13,1.27,35,39,75,75,1.0,21.69,39.67,0.51,614,39.55,75,side_projection,21.69,,75,75,1.0,True
+9,176.94,attempt_peak,50.87,126.07,2.5,1.17,1.27,36,39,76,76,1.0,22.0,37.02,1.34,690,36.83,76,side_projection,22.0,,76,76,1.0,True
+10,175.47,attempt_peak,57.23,118.24,2.93,1.03,1.83,32,56,89,89,1.0,18.39,35.4,1.32,762,33.95,89,side_projection,18.39,,89,89,1.0,True
