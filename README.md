@@ -1,40 +1,5 @@
 # ML , 스쿼트 분석과 개인 기준 프로필
 
-## 실행 (Windows PowerShell)
-
-저장소 루트에서 실행합니다. 이미 프로젝트의 `.venv`가 준비돼 있다면 환경 생성과 설치를 건너뜁니다.
-
-```powershell
-python -m venv .venv
-$py = ".\.venv\Scripts\python.exe"
-& $py -m pip install -r requirements.txt
-```
-- MediaPipe 모델 파일을 `models/pose_landmarker_lite.task`에 둡니다.
-
-### 개인 기준 생성
-
-다음 명령을 위에서부터 한 줄씩 실행합니다. 한 단계가 실패하면 해당 단계의 오류를 먼저 확인합니다.
-
-```powershell
-$py = ".\.venv\Scripts\python.exe"
-$video = "squat_test_02"
-
-& $py .\ml\src\pose_test.py $video
-& $py .\ml\src\angle_analysis.py $video
-& $py .\ml\src\squat_detection.py $video calibration
-& $py .\ml\src\rep_features.py $video --calibration
-```
-
-몸통 기준도 저장하려면 프로필 생성 전에 다음 두 줄을 실행합니다.
-
-```powershell
-& $py .\ml\src\torso_analysis.py $video side
-& $py .\ml\src\rep_torso_features.py $video --calibration
-```
-
-```powershell
-& $py .\ml\src\personal_baseline.py $video user_001 side
-```
 ### 개인 기준 생성 흐름
 
 아래는 서비스 연동 시의 호출 순서입니다. 위의 PowerShell 절차는 현재 로컬에서 실행할 수 있습니다.
@@ -109,3 +74,39 @@ profile = build_profile(
 
 - ML의 `COMPLETED`는 반복 분류 결과입니다. 자세 품질의 목표 깊이와 `depth_ok` 판정 기준은 역할 2가 별도로 정합니다.
 - `baseline_confidence.level`은 프로필 신뢰도입니다. 개별 반복의 깊이 관측 신뢰도와 구분합니다. `depth_reliable`을 전달받는 경우, `False`인 반복에는 단정적인 깊이 피드백을 피합니다. 필드가 없을 때의 응답 방식은 데이터 규격에서 정합니다.
+
+## 실행 (Windows PowerShell)
+
+저장소 루트에서 실행합니다. 이미 프로젝트의 `.venv`가 준비돼 있다면 환경 생성과 설치를 건너뜁니다.
+
+```powershell
+python -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt
+```
+- MediaPipe 모델 파일을 `models/pose_landmarker_lite.task`에 둡니다.
+
+### 개인 기준 생성
+
+다음 명령을 위에서부터 한 줄씩 실행합니다. 한 단계가 실패하면 해당 단계의 오류를 먼저 확인합니다.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+$video = "squat_test_02"
+
+& $py .\ml\src\pose_test.py $video
+& $py .\ml\src\angle_analysis.py $video
+& $py .\ml\src\squat_detection.py $video calibration
+& $py .\ml\src\rep_features.py $video --calibration
+```
+
+몸통 기준도 저장하려면 프로필 생성 전에 다음 두 줄을 실행합니다.
+
+```powershell
+& $py .\ml\src\torso_analysis.py $video side
+& $py .\ml\src\rep_torso_features.py $video --calibration
+```
+
+```powershell
+& $py .\ml\src\personal_baseline.py $video user_001 side
+```
