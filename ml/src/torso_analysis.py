@@ -7,12 +7,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 RESULTS_DIR = BASE_DIR / "results"
 VIDEO_NAME = sys.argv[1] if len(sys.argv) > 1 else "squat_test"
 
-if VIDEO_NAME == "squat_test":
-    LANDMARK_PATH = RESULTS_DIR / "landmarks.csv"
-    OUTPUT_PATH = RESULTS_DIR / "torso_angles.csv"
-else:
-    LANDMARK_PATH = RESULTS_DIR / f"{VIDEO_NAME}_landmarks.csv"
-    OUTPUT_PATH = RESULTS_DIR / f"{VIDEO_NAME}_torso_angles.csv"
+LANDMARK_PATH = RESULTS_DIR / f"{VIDEO_NAME}_landmarks.csv"
+OUTPUT_PATH = RESULTS_DIR / f"{VIDEO_NAME}_torso_angles.csv"
 
 LEFT_SHOULDER, RIGHT_SHOULDER = 11, 12
 LEFT_HIP, RIGHT_HIP = 23, 24
@@ -81,17 +77,23 @@ def calculate_torso_angles(shoulder, hip):
     return torso_angle, signed_angle
 
 
-def analyze_torso():
+def analyze_torso(camera_view="unknown", facing=None):
+    if camera_view not in {"side", "front", "unknown"}:
+        raise ValueError("촬영 방향은 side, front, unknown 중 하나여야 합니다.")
+    if facing is not None and (camera_view != "side" or facing not in {"left", "right"}):
+        raise ValueError("화면을 향하는 방향 left/right은 측면 영상에서만 지정할 수 있습니다.")
     if not LANDMARK_PATH.exists():
         raise FileNotFoundError(f"랜드마크 파일을 찾을 수 없습니다: {LANDMARK_PATH}")
 
     df = pd.read_csv(LANDMARK_PATH)
+    if not {"width", "height"}.issubset(df.columns):
+        raise ValueError("영상 크기 정보가 없습니다. pose_test.py로 랜드마크 CSV를 다시 생성하세요.")
     required_columns = {"frame", "landmark_id", "x", "y", "visibility"}
     missing = required_columns - set(df.columns)
     if missing:
         raise ValueError(f"CSV에 필요한 컬럼이 없습니다: {sorted(missing)}")
 
-    for column in ("x", "y", "visibility"):
+    for column in ("x", "y", "visibility", "width", "height"):
         df[column] = pd.to_numeric(df[column], errors="coerce")
     if "presence" in df.columns:
         df["presence"] = pd.to_numeric(df["presence"], errors="coerce")
@@ -124,10 +126,13 @@ def analyze_torso():
 
         left_shoulder, right_shoulder, left_hip, right_hip = selected
 
-        shoulder_x = (float(left_shoulder.x) + float(right_shoulder.x)) / 2
-        shoulder_y = (float(left_shoulder.y) + float(right_shoulder.y)) / 2
-        hip_x = (float(left_hip.x) + float(right_hip.x)) / 2
-        hip_y = (float(left_hip.y) + float(right_hip.y)) / 2
+        width, height = float(left_shoulder.width), float(left_shoulder.height)
+        if not np.isfinite(width) or not np.isfinite(height) or width <= 0 or height <= 0:
+            continue
+        shoulder_x = (float(left_shoulder.x) + float(right_shoulder.x)) * width / 2
+        shoulder_y = (float(left_shoulder.y) + float(right_shoulder.y)) * height / 2
+        hip_x = (float(left_hip.x) + float(right_hip.x)) * width / 2
+        hip_y = (float(left_hip.y) + float(right_hip.y)) * height / 2
 
         torso_angle, signed_torso_angle = calculate_torso_angles(
             (shoulder_x, shoulder_y), (hip_x, hip_y)
@@ -144,6 +149,12 @@ def analyze_torso():
             "timestamp_ms": timestamp_ms,
             "torso_angle": round(torso_angle, 2),
             "signed_torso_angle": round(signed_torso_angle, 2),
+            "camera_view": camera_view,
+            "torso_tilt_plane": {"side": "side_projection", "front": "front_projection"}.get(camera_view, "unknown"),
+            "forward_torso_angle": (
+                round(signed_torso_angle * (1 if facing == "right" else -1), 2)
+                if facing else np.nan
+            ),
             "torso_confidence": round(float(min(confidences)), 4),
             "shoulder_x": round(shoulder_x, 5),
             "shoulder_y": round(shoulder_y, 5),
@@ -151,7 +162,11 @@ def analyze_torso():
             "hip_y": round(hip_y, 5)
         })
 
-    result_df = pd.DataFrame(results)
+    result_df = pd.DataFrame(results, columns=[
+        "frame", "timestamp_ms", "torso_angle", "signed_torso_angle",
+        "camera_view", "torso_tilt_plane", "forward_torso_angle", "torso_confidence",
+        "shoulder_x", "shoulder_y", "hip_x", "hip_y",
+    ])
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     result_df.to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
 
@@ -166,4 +181,7 @@ def analyze_torso():
 
 
 if __name__ == "__main__":
-    analyze_torso()
+    analyze_torso(
+        sys.argv[2] if len(sys.argv) > 2 else "unknown",
+        sys.argv[3] if len(sys.argv) > 3 else None,
+    )

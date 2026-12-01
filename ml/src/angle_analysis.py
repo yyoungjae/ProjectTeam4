@@ -106,7 +106,11 @@ def calculate_knee_angle(frame_data, hip_id, knee_id, ankle_id,require_presence=
     for point in (hip, knee, ankle):
         if not (_finite_number(point.x) and _finite_number(point.y)):
             return np.nan, min_confidence
-        coordinates.append(np.array([float(point.x), float(point.y)]))
+        width = float(point.width) if _finite_number(getattr(point, "width", np.nan)) else 1.0
+        height = float(point.height) if _finite_number(getattr(point, "height", np.nan)) else 1.0
+        if width <= 0 or height <= 0:
+            return np.nan, min_confidence
+        coordinates.append(np.array([float(point.x) * width, float(point.y) * height]))
 
     angle = calculate_angle(*coordinates)
     return angle, min_confidence
@@ -133,12 +137,10 @@ def choose_primary_side(result_df):
 
 
 def select_analysis_angle(result_df):
-    """주 분석 다리를 우선 사용하고 해당 프레임에서만 반대쪽을 대체 사용한다."""
+    """한 영상에서 같은 다리의 각도만 반복 판정에 사용한다."""
     primary_side, scores = choose_primary_side(result_df)
     primary = primary_side.lower()
-    secondary = "right" if primary == "left" else "left"
     primary_valid = result_df[f"{primary}_knee_angle"].notna()
-    secondary_valid = result_df[f"{secondary}_knee_angle"].notna()
 
     result_df["primary_side"] = primary_side
     result_df["selected_side"] = "NONE"
@@ -154,16 +156,6 @@ def select_analysis_angle(result_df):
         result_df.loc[primary_valid, f"{primary}_visibility"]
     )
 
-    # 주 분석 다리가 보이지 않는 프레임에 한해 반대쪽 다리를 보조 사용
-    fallback = ~primary_valid & secondary_valid
-    result_df.loc[fallback, "selected_side"] = secondary.upper()
-    result_df.loc[fallback, "selected_knee_angle"] = (
-        result_df.loc[fallback, f"{secondary}_knee_angle"]
-    )
-    result_df.loc[fallback, "selected_confidence"] = (
-        result_df.loc[fallback, f"{secondary}_visibility"]
-    )
-
     return result_df, primary_side, scores
 
 
@@ -176,6 +168,8 @@ def main():
         raise FileNotFoundError(f"랜드마크 CSV가 없습니다: {INPUT_CSV}")
 
     df = pd.read_csv(INPUT_CSV)
+    if not {"width", "height"}.issubset(df.columns):
+        raise ValueError("영상 크기 정보가 없습니다. pose_test.py로 랜드마크 CSV를 다시 생성하세요.")
     has_presence_column = "presence" in df.columns
     required_columns = {
         "frame", "timestamp_ms", "landmark_id", "x", "y", "visibility"
@@ -185,7 +179,7 @@ def main():
         raise ValueError(f"CSV에 필요한 컬럼이 없습니다: {sorted(missing)}")
 
     # 잘못된 숫자 문자열은 NaN으로 바꿔 각도 계산 단계에서 제외
-    for column in ("x", "y", "visibility"):
+    for column in ("x", "y", "visibility", "width", "height"):
         df[column] = pd.to_numeric(df[column], errors="coerce")
     if "presence" in df.columns:
         df["presence"] = pd.to_numeric(df["presence"], errors="coerce")
@@ -204,13 +198,23 @@ def main():
         results.append({
             "frame": frame_number,
             "timestamp_ms": timestamp_ms,
+            "width": frame_data["width"].iloc[0],
+            "height": frame_data["height"].iloc[0],
             "left_knee_angle": left_angle,
             "right_knee_angle": right_angle,
             "left_visibility": left_confidence,
             "right_visibility": right_confidence
         })
 
-    result_df = pd.DataFrame(results)
+    result_df = pd.DataFrame(results, columns=[
+        "frame", "timestamp_ms", "width", "height", "left_knee_angle", "right_knee_angle",
+        "left_visibility", "right_visibility"
+    ])
+    # 검출 자체가 없었던 프레임도 시간축에 남긴다.
+    if not result_df.empty:
+        first, last = int(result_df["frame"].min()), int(result_df["frame"].max())
+        result_df = result_df.set_index("frame").reindex(range(first, last + 1)).rename_axis("frame").reset_index()
+        result_df["timestamp_ms"] = result_df["timestamp_ms"].interpolate()
     result_df, primary_side, scores = select_analysis_angle(result_df)
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -223,9 +227,7 @@ def main():
     print(f"오른쪽 유효 프레임 비율/평균 신뢰도: {scores['right']}")
     print("최종 선택 각도 계산 성공:",
           result_df["selected_knee_angle"].notna().sum())
-    print("반대쪽 다리 대체 사용 프레임:",
-          (result_df["selected_side"] != primary_side).sum()
-          - (result_df["selected_side"] == "NONE").sum())
+    print("주 분석 다리 누락 프레임:", (result_df["selected_side"] == "NONE").sum())
     print(f"결과 저장 위치: {OUTPUT_CSV}")
     print("\n분석 결과 앞부분:")
     print(result_df.head(10).to_string(index=False))
