@@ -7,6 +7,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.router import router as auth_router
+from app.baseline import models as baseline_models  # noqa: F401  (테이블 등록용 import)
+from app.baseline.router import router as baseline_router
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.core.errors import register_exception_handlers
@@ -39,6 +41,7 @@ register_exception_handlers(app)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(workouts_router)
+app.include_router(baseline_router)
 
 
 @app.get("/api/health", tags=["공통"])

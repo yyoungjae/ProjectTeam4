@@ -25,6 +25,11 @@ class ErrorCode(Enum):
     SESSION_ALREADY_ENDED = (409, "SESSION_ALREADY_ENDED", "이미 종료된 운동입니다.")
     INVALID_VIDEO = (400, "INVALID_VIDEO", "지원하지 않는 영상 형식입니다. (mp4, mov, webm, mkv)")
     VIDEO_TOO_LARGE = (413, "VIDEO_TOO_LARGE", "영상 용량이 너무 큽니다.")
+    BASELINE_SET_REQUIRED = (
+        400,
+        "BASELINE_SET_REQUIRED",
+        "기준 동작으로 쓸 세트를 먼저 분석해 주세요.",
+    )
     INTERNAL_ERROR = (500, "INTERNAL_ERROR", "서버 오류가 발생했습니다.")
 
     def __init__(self, status: int, code: str, message: str):
