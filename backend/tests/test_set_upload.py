@@ -55,10 +55,13 @@ def test_upload_returns_202_and_analysis_finishes(client):
     assert detail["status"] == "DONE"  # 백그라운드 분석이 끝난 뒤
     assert detail["target_reps"] == 10 and detail["rpe"] == 7
     assert detail["rep_count"] == 10
-    assert detail["rest_sec"] == 90
-    assert detail["next_target_reps"] == 15
-    assert detail["analysis"]["rep_count"] == 10
+    # 건우님 analyze_set() 이 오기 전까지 개인화 결과는 비워 둔다
+    assert detail["rest_sec"] is None
+    assert detail["next_target_reps"] is None
+    assert detail["change_score"] is None
+    assert detail["analysis"]["rep_count"] == 10  # 분석기(영재 코드) 결과가 그대로 저장된다
     assert "verdict" in detail["result"] and "recommendation" in detail["result"]
+    assert detail["result"]["personalization_report"] is None
     assert detail["analyzed_at"] is not None
 
 
@@ -135,16 +138,16 @@ def test_analysis_failure_marks_failed(client, monkeypatch):
 
 
 def test_analysis_failure_can_carry_own_error_code(client, monkeypatch):
-    class PersonNotDetected(Exception):
-        error_code = "PERSON_NOT_DETECTED"
+    class PoseNotVisible(Exception):
+        error_code = "POSE_NOT_VISIBLE"
 
     def boom(video_path):
-        raise PersonNotDetected()
+        raise PoseNotVisible()
 
     monkeypatch.setattr(service, "analyze", boom)
     headers = _auth(client)
     set_id = upload(client, headers, start(client, headers)).json()["id"]
-    assert db_set(set_id).error_code == "PERSON_NOT_DETECTED"
+    assert db_set(set_id).error_code == "POSE_NOT_VISIBLE"
 
 
 def test_failed_analysis_also_deletes_video_when_option_on(client, monkeypatch):
@@ -254,3 +257,19 @@ def test_upload_to_ended_session_is_409(client):
     assert res.status_code == 409
     assert res.json()["code"] == "SESSION_ALREADY_ENDED"
     assert video_files() == []
+
+
+
+def test_분석기는_영재_함수를_그대로_부른다(monkeypatch):
+    import sys
+    import types
+
+    from app.analysis import analyzer
+
+    calls = []
+    fake_module = types.ModuleType("ml.video_analyzer")
+    fake_module.analyze = lambda path: calls.append(path) or {"rep_count": 0, "reps": []}
+    monkeypatch.setitem(sys.modules, "ml.video_analyzer", fake_module)
+
+    assert analyzer.analyze("/data/a.mp4") == {"rep_count": 0, "reps": []}
+    assert calls == ["/data/a.mp4"]

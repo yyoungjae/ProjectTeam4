@@ -15,6 +15,7 @@ from fastapi import UploadFile
 from sqlalchemy.orm import Session
 
 from app.analysis.analyzer import analyze
+from app.baseline import repository as baseline_repository
 from app.core.database import SessionLocal
 from app.core.errors import AppError, ErrorCode
 from app.recommend.judge import judge
@@ -126,7 +127,9 @@ def process_set(set_id: int) -> None:
         db.commit()
 
         try:
-            baseline = None  # TODO: GET /api/baseline 만들면 내 기준을 넣는다
+            my_baseline = baseline_repository.find_by_user(db, user.id)
+            baseline = my_baseline.values if my_baseline else None
+            profile = my_baseline.profile if my_baseline else None  # 없으면 기본 기준으로 계산
             analysis = analyze(workout_set.video_path)  # 1번
             verdict = judge(analysis, baseline)  # 2번
             previous_sets = [
@@ -142,13 +145,18 @@ def process_set(set_id: int) -> None:
             ]
             rec = recommend(
                 {"analysis": analysis, "verdict": verdict},
-                baseline,
+                profile,
                 previous_sets,
                 workout_set.rpe,
             )
+            report = rec.pop("personalization_report")
 
             workout_set.analysis = analysis
-            workout_set.result = {"verdict": verdict, "recommendation": rec}
+            workout_set.result = {
+                "verdict": verdict,
+                "recommendation": rec,
+                "personalization_report": report,
+            }
             workout_set.rep_count = analysis["rep_count"]
             workout_set.change_score = rec["change_score"]
             workout_set.rest_sec = rec["rest_sec"]

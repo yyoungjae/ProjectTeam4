@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from app.baseline import repository as baseline_repository
 from app.core.errors import AppError, ErrorCode
 from app.users import repository as user_repository
 from app.users.models import User
@@ -29,5 +30,6 @@ def delete_me(db: Session, user: User) -> None:
     """회원 탈퇴. 내 운동 기록(세션, 세트)과 업로드한 영상까지 전부 지운다."""
     user_id = user.id
     workout_repository.delete_all_by_user(db, user_id)  # 세션 + 세트
+    baseline_repository.delete_by_user(db, user_id)  # 개인 기준
     user_repository.delete(db, user)  # 여기서 한 번에 commit
     storage.delete_user_videos(user_id)  # DB 삭제가 성공한 뒤에 파일을 지운다

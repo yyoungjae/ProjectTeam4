@@ -6,9 +6,9 @@
 
 from datetime import datetime, timezone
 
-from app.analysis.analyzer import analyze
 from app.core.database import SessionLocal
 from app.workouts.models import WorkoutSet
+from tests.conftest import fake_analyze
 from tests.test_auth import login, signup
 
 
@@ -32,7 +32,7 @@ def make_set(session_id, set_no=1, status="DONE", **kwargs) -> int:
     """DB 에 세트를 직접 만든다. status 가 DONE 이면 분석/판정 결과도 채워 둔다."""
     fields = dict(session_id=session_id, set_no=set_no, target_reps=10, rpe=7, status=status)
     if status == "DONE":
-        analysis = analyze("fake.mp4")  # 임시 분석기(stub)가 돌려주는 모양 그대로
+        analysis = fake_analyze("fake.mp4")  # 분석기(영재 코드) 결과와 같은 모양의 가짜
         fields.update(
             video_path="uploads/1/1/secret.mp4",  # 서버 내부 경로 (응답에 나가면 안 됨)
             analysis=analysis,

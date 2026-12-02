@@ -1,0 +1,34 @@
+# 저장소 전체에 적용되는 무시 목록 (ml/.gitignore 와 같은 내용을 루트에 둔 것)
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# 환경변수 (비밀키 들어감, 절대 올리지 않기)
+.env
+
+# DB, 업로드 영상 (backend/app.db, backend/test.db 포함)
+*.db
+backend/uploads/
+backend/test_uploads/
+
+# 분석 결과물, 영상, MediaPipe 모델 (용량 큼)
+/results/
+/videos/
+/models/
+*.task
+
+# 개인화 알고리즘 CLI 출력
+formfit_output/
+
+# 프론트
+node_modules/
+dist/
+
+# IDE
+.idea/
+.DS_Store
