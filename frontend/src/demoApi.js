@@ -1,5 +1,6 @@
 import personalizationSample from './fixtures/personalizationSample.json'
 import { effortLabels } from './workouts/constants.js'
+import { baselineMedians, baselineMetrics, median } from './workouts/report.js'
 
 const { reps: reportReps, ...sampleReport } = personalizationSample
 const analysisTimeMs = 2500
@@ -37,15 +38,12 @@ function makeSet(sessionId, setNumber, { target_reps, rpe, time, complete, use_s
       status: 'completed',
       rep_count: reps.length,
       target_reps,
-      rpe,
-      recommended_rest_seconds: report?.rest_recommendation.recommended_rest_sec ?? 60 + rpe * 10,
+      rpe: report?.fatigue.subjective_input ?? rpe,
+      recommended_rest_seconds: report ? report.rest_recommendation.recommended_rest_sec : 60 + rpe * 10,
       next_target_reps: report ? null : target_reps,
-      change_score: report?.performance.performance_change_score ?? 8 + setNumber * 3 + rpe * 2,
+      change_score: report ? report.performance.performance_change_score : 8 + setNumber * 3 + rpe * 2,
       reps,
-      feedback: report ? [{
-        title: '촬영 조건 확인',
-        message: '다음에는 기준 영상과 같은 위치와 각도에서 측면을 촬영해 보세요.',
-      }] : [{
+      feedback: report ? report.feedback.posture_feedback : [{
         title: '동작 속도 유지하기',
         message: '다음 세트에서도 내려가고 올라오는 속도를 일정하게 유지해 보세요.',
       }],
@@ -82,7 +80,7 @@ function publicSet(entry, now) {
 function publicSession(session, now) {
   const sets = session.sets.map((entry) => publicSet(entry, now))
   const completed = sets.filter((set) => set.status === 'completed')
-  const totalChangeScore = completed.reduce((sum, set) => sum + set.change_score, 0)
+  const scores = completed.map((set) => set.change_score).filter(Number.isFinite)
   return {
     session_id: session.id,
     started_at: new Date(session.startedAt).toISOString(),
@@ -90,7 +88,7 @@ function publicSession(session, now) {
     status: session.endedAt === null ? 'in_progress' : 'completed',
     set_count: completed.length,
     total_reps: completed.reduce((sum, set) => sum + set.rep_count, 0),
-    avg_change_score: completed.length ? Number((totalChangeScore / completed.length).toFixed(2)) : null,
+    avg_change_score: scores.length ? Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(2)) : null,
     duration_seconds: Math.max(0, Math.floor(((session.endedAt ?? now) - session.startedAt) / 1000)),
     sets,
   }
@@ -98,12 +96,13 @@ function publicSession(session, now) {
 
 function buildBaseline(entry) {
   const { set_id, reps } = entry.result
-  const meanDuration = reps.reduce((sum, rep) => sum + rep.duration_sec, 0) / reps.length
   return {
     set_id,
-    min_knee_angle: Math.min(...reps.map((rep) => rep.min_knee_angle)),
-    torso_angle: 34,
-    duration_sec: Number(meanDuration.toFixed(2)),
+    source: 'video',
+    values: Object.fromEntries(
+      baselineMetrics.map(({ key }) => [key, median(reps.map((rep) => rep[key]))])
+        .filter(([, value]) => Number.isFinite(value)),
+    ),
     created_at: new Date().toISOString(),
   }
 }
@@ -161,12 +160,10 @@ export function createDemoApi() {
 
     async usePresetBaseline(signal) {
       checkSignal(signal)
-      const reference = sampleReport.baseline.features
       personalBaseline = {
         source: 'preset',
-        min_knee_angle: Math.min(...sampleReps[0].map(([angle]) => angle)),
-        torso_angle: reference.mean_torso_angle.mean,
-        duration_sec: reference.duration_sec.mean,
+        set_id: null,
+        values: baselineMedians(sampleReport.baseline.features),
         created_at: new Date().toISOString(),
       }
       return { ...personalBaseline }

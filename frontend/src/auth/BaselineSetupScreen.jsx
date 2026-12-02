@@ -16,7 +16,7 @@ export default function BaselineSetupScreen({ pending, choosePreset, chooseVideo
       <section className="surface analysis-card">
         <div>
           <h2>내 영상으로 기준 만들기</h2>
-          <p className="muted">스쿼트 5회 이상이 담긴 측면 영상으로 내 기준을 만들어요.</p>
+          <p className="muted">내 기준을 만들려면 스쿼트 측면 영상을 올려 주세요. 5회 이상 촬영을 권장해요.</p>
         </div>
         <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={chooseVideo}>
           내 영상 보내기

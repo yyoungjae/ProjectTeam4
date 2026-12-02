@@ -20,9 +20,12 @@ import './App.css'
 const tokenKey = 'formfit-access-token'
 const analysisErrorMessages = {
   VIDEO_UNREADABLE: '영상을 읽을 수 없어요. 재생되는 영상으로 다시 올려 주세요.',
+  PERSON_NOT_DETECTED: '영상에서 사람을 찾지 못했어요. 전신이 보이는 측면 영상으로 다시 올려 주세요.',
+  NO_REPS_DETECTED: '완료된 스쿼트를 찾지 못했어요. 선 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.',
   POSE_NOT_VISIBLE: '어깨부터 발목까지 안정적으로 보이는 측면 영상을 다시 올려 주세요.',
   NO_SQUAT_REPS: '완료된 스쿼트를 찾지 못했어요. 서 있는 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.',
   ANALYZER_UNAVAILABLE: '서버의 자세 분석 모델을 불러오지 못했어요. 서버 설정을 확인해 주세요.',
+  ANALYSIS_FAILED: '서버에서 영상 분석을 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
 }
 const tabs = [
   ['home', '⌂', '홈'],
@@ -424,15 +427,14 @@ function App() {
 
   function rebuildBaseline() {
     perform(async () => {
-      const completed = listFrom(await api.sessions({ size: 5 }), 'sessions')
-        .find(isSessionEnded)
+      const completed = listFrom(await api.sessions(), 'sessions')
+        .find((item) => isSessionEnded(item) && item.set_count > 0)
       if (!completed || getSessionId(completed) == null) throw new Error('개인 기준으로 사용할 운동을 먼저 완료해 주세요.')
       const response = unwrap(await api.session(getSessionId(completed)))
       const set = getSets(response?.session ?? response)
-        .findLast((item) => isReady(statusOf(item)) && (auth?.demo || item.rep_count >= 5))
+        .findLast((item) => isReady(statusOf(item)) && item.rep_count > 0)
       if (getSetId(set) == null) throw new Error('개인 기준으로 사용할 분석 완료 세트가 없어요.')
-      await api.createBaseline({ set_id: getSetId(set) })
-      const data = unwrap(await api.baseline())
+      const data = unwrap(await api.createBaseline({ set_id: getSetId(set) }))
       setBaseline(fromField(data, 'baseline') ?? null)
     }, '개인 기준을 다시 만들지 못했어요.')
   }
@@ -440,6 +442,7 @@ function App() {
   const authScreen = screen === 'login' || screen === 'signup'
   const tabScreen = tabs.some(([key]) => key === screen)
   const readyVideo = ['ready', 'server-check'].includes(videoState)
+  const Wordmark = screen === 'home' ? 'h1' : 'p'
 
   return (
     <div className="coach-app">
@@ -459,7 +462,7 @@ function App() {
 
         {!authScreen && (
           <>
-            <div className="app-topline"><span>FormFit</span></div>
+            <Wordmark className="app-topline">FormFit</Wordmark>
             {actionError && <p className="notice notice--error" role="alert">{actionError}</p>}
             {pageError && (
               <div className="notice notice--error" role="alert">

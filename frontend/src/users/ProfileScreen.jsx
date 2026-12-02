@@ -1,5 +1,6 @@
 import { dateLabel, numberLabel } from "../core/format.js"
 import { VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from '../workouts/constants.js'
+import { baselineMetrics } from '../workouts/report.js'
 
 export default function ProfileScreen({
   profile,
@@ -19,6 +20,7 @@ export default function ProfileScreen({
   demo,
 }) {
   const baselineValues = baseline?.values ?? baseline
+  const availableMetrics = baselineMetrics.filter(({ key }) => Number.isFinite(baselineValues?.[key]))
 
   return (
     <>
@@ -44,11 +46,11 @@ export default function ProfileScreen({
         )}
         <section className="surface screen-stack">
           <div><h2>개인 기준 동작</h2><p className="muted">{baseline?.source === 'preset' ? '팀 예시 영상의 기준을 사용하고 있어요.' : baseline ? dateLabel(baseline.created_at) + '에 만든 기준이에요.' : '기준으로 쓸 운동을 먼저 완료해 주세요.'}</p></div>
-          {baseline && (
+          {availableMetrics.length > 0 && (
             <dl className="baseline-metrics">
-              <div><dt>최저 무릎 각도</dt><dd>{numberLabel(baselineValues.min_knee_angle, '°', 1)}</dd></div>
-              <div><dt>상체 기울기</dt><dd>{numberLabel(baselineValues.bottom_torso_angle ?? baselineValues.torso_angle, '°', 1)}</dd></div>
-              <div><dt>반복 시간</dt><dd>{numberLabel(baselineValues.duration_sec, '초', 2)}</dd></div>
+              {availableMetrics.map(({ key, label, unit, digits }) => (
+                <div key={key}><dt>{label}</dt><dd>{numberLabel(baselineValues[key], unit, digits)}</dd></div>
+              ))}
             </dl>
           )}
           <button className="coach-button coach-button--secondary" type="button" disabled={pending || loading} onClick={rebuildBaseline}>

@@ -1,58 +1,31 @@
-export function compareWithBaseline(reps, baseline) {
-  if (baseline?.values) {
-    return [
-      ['min_knee_angle', '최저 무릎 각도', '°', 1],
-      ['bottom_torso_angle', '최저점 상체 각도', '°', 1],
-      ['range_of_motion', '동작 범위', '°', 1],
-      ['duration_sec', '반복 시간', '초', 2],
-    ].map(([key, label, unit, digits]) => ({
-      label, unit, digits,
-      current: median(reps.map((rep) => rep[key]).filter(Number.isFinite)),
-      reference: baseline.values[key],
-    })).filter(({ current, reference }) => Number.isFinite(current) && Number.isFinite(reference))
-  }
-  const values = baseline?.values ?? baseline
-  const kneeAngles = reps.map((rep) => rep.min_knee_angle).filter(Number.isFinite)
-  const thighAngles = reps.map((rep) => rep.min_thigh_angle).filter(Number.isFinite)
-  const times = reps.map((rep) => rep.duration_sec).filter(Number.isFinite)
-  const meanTime = times.length ? times.reduce((sum, value) => sum + value, 0) / times.length : undefined
+export const baselineMetrics = [
+  { key: 'range_of_motion', label: '동작 범위', unit: '°', digits: 1 },
+  { key: 'duration_sec', label: '반복 시간', unit: '초', digits: 2 },
+  { key: 'descent_duration_sec', label: '하강 시간', unit: '초', digits: 2 },
+  { key: 'ascent_duration_sec', label: '상승 시간', unit: '초', digits: 2 },
+  { key: 'mean_torso_angle', label: '평균 상체 기울기', unit: '°', digits: 1 },
+  { key: 'bottom_torso_angle', label: '최저점 상체 기울기', unit: '°', digits: 1 },
+  { key: 'min_knee_angle', label: '최저 무릎 각도', unit: '°', digits: 1 },
+]
 
-  return [
-    {
-      label: '최저 무릎 각도', unit: '°', digits: 1,
-      current: kneeAngles.length ? Math.min(...kneeAngles) : undefined,
-      reference: values?.min_knee_angle,
-    },
-    {
-      label: '최저 허벅지 각도', unit: '°', digits: 1,
-      current: thighAngles.length ? Math.min(...thighAngles) : undefined,
-      reference: values?.min_thigh_angle,
-    },
-    {
-      label: '평균 반복 시간', unit: '초', digits: 2,
-      current: meanTime, reference: values?.duration_sec,
-    },
-  ].filter(({ current, reference }) => Number.isFinite(current) && Number.isFinite(reference))
+export function baselineMedians(features = {}) {
+  return Object.fromEntries(
+    Object.entries(features).map(([key, feature]) => [key, feature?.median])
+      .filter(([, value]) => Number.isFinite(value)),
+  )
 }
 
-export function compareWithPersonalization(reps, report) {
-  const metrics = [
-    { key: 'range_of_motion', label: '동작 범위', unit: '°', digits: 1 },
-    { key: 'duration_sec', label: '반복 시간', unit: '초', digits: 2 },
-    { key: 'ascent_duration_sec', label: '상승 시간', unit: '초', digits: 2 },
-    { key: 'bottom_torso_angle', label: '최저점 상체 각도', unit: '°', digits: 1 },
-  ]
-
-  return metrics.map((metric) => ({
+export function compareWithBaseline(reps, values) {
+  return baselineMetrics.map((metric) => ({
     ...metric,
-    reference: report.baseline.features[metric.key]?.median,
-    current: median(reps.map((rep) => rep[metric.key]).filter(Number.isFinite)),
+    reference: values?.[metric.key],
+    current: median(reps.map((rep) => rep[metric.key])),
   })).filter(({ reference, current }) => Number.isFinite(reference) && Number.isFinite(current))
 }
 
-function median(values) {
-  if (!values.length) return undefined
-  const sorted = [...values].sort((left, right) => left - right)
+export function median(values) {
+  const sorted = values.filter(Number.isFinite).sort((left, right) => left - right)
+  if (!sorted.length) return undefined
   const middle = Math.floor(sorted.length / 2)
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
@@ -61,8 +34,10 @@ function readFeedback(feedback) {
   if (!Array.isArray(feedback)) return []
   return feedback.flatMap((item) => {
     if (typeof item === 'string' && item.trim()) return [{ title: item.trim(), message: '' }]
-    const title = typeof item?.title === 'string' ? item.title.trim() : ''
-    const message = typeof item?.message === 'string' ? item.message.trim() : ''
+    const heading = item?.title ?? item?.observation ?? item?.status
+    const body = item?.message ?? item?.suggestion
+    const title = typeof heading === 'string' ? heading.trim() : ''
+    const message = typeof body === 'string' ? body.trim() : ''
     return title || message ? [{ title: title || message, message: title ? message : '' }] : []
   })
 }

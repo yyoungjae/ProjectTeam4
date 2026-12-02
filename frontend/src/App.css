@@ -29,14 +29,12 @@
 }
 
 .screen-header--back,
-.app-topline,
 .panel-heading {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.app-topline,
 .panel-heading {
   justify-content: space-between;
 }
@@ -50,16 +48,24 @@
 }
 
 .screen-header h1,
-.app-topline h1 {
+.app-topline {
   font-size: clamp(1.375rem, 6vw, 1.625rem);
   letter-spacing: -.04em;
+}
+
+.app-topline {
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.coach-content--home > .app-topline {
+  margin-bottom: 0;
 }
 
 .screen-header--baseline-setup h1 {
   font-size: clamp(1.25rem, 5.5vw, 1.5rem);
 }
 
-.app-topline p,
 .screen-header small {
   color: var(--muted);
 }
@@ -605,8 +611,15 @@ video {
 .coach-content--analyzing {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 20px;
+}
+
+.coach-content--analyzing > .analysis-heading {
+  margin-top: auto;
+}
+
+.coach-content--analyzing > :last-child {
+  margin-bottom: auto;
 }
 
 .analysis-card {
@@ -622,18 +635,44 @@ video {
   margin-bottom: 5px;
 }
 
-.spinner {
-  width: 57px;
-  height: 57px;
-  margin: 0 auto 18px;
-  border: 5px solid #d7e6ff;
-  border-top-color: var(--blue);
-  border-right-color: var(--blue);
-  border-radius: 50%;
-  animation: spin .85s linear infinite;
+.squat-loader {
+  display: block;
+  width: 146px;
+  height: 174px;
+  margin: 0 auto 12px;
+  color: var(--blue);
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+.squat-loader__pose {
+  opacity: 0;
+  animation-duration: 2.5s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+/* The figure returns to standing at 60% (1.5s), then holds for 1s. */
+.squat-loader__pose--standing {
+  opacity: 1;
+  animation-name: squat-standing;
+}
+
+.squat-loader__pose--half { animation-name: squat-half; }
+.squat-loader__pose--bottom { animation-name: squat-bottom; }
+
+@keyframes squat-standing {
+  0%, 60%, 100% { opacity: 1; filter: blur(0); }
+  15%, 45% { opacity: 0; filter: blur(2px); }
+}
+
+@keyframes squat-half {
+  0%, 27%, 34%, 60%, 100% { opacity: 0; filter: blur(2px); }
+  15%, 19%, 42%, 45% { opacity: 1; filter: blur(0); }
+}
+
+@keyframes squat-bottom {
+  0%, 19%, 42%, 100% { opacity: 0; filter: blur(2px); }
+  27%, 34% { opacity: 1; filter: blur(0); }
+}
 
 .analysis-steps {
   display: grid;
@@ -878,7 +917,7 @@ video {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
+  .squat-loader__pose {
     animation: none;
   }
 }

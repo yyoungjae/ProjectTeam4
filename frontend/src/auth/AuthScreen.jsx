@@ -13,7 +13,11 @@ export default function AuthScreen({
       <header className="auth-brand">
         <div className="auth-mark" aria-hidden="true">F</div>
         <h1>{screen === 'signup' ? 'FormFit 회원가입' : 'FormFit'}</h1>
-        <p className="muted">영상으로 자세를 확인하고 다음 세트까지의 휴식 시간을 알아보세요.</p>
+        <p className="muted">
+          {screen === 'signup'
+            ? '영상으로 자세를 확인하고 다음 세트까지의 휴식 시간을 알아보세요.'
+            : '나만의 스쿼트 자세 찾기'}
+        </p>
       </header>
 
       <form className="auth-form" onSubmit={handleAuth}>

@@ -15,7 +15,6 @@ export default function HomeScreen({
   return (
     <div className="screen-stack">
       <header className="screen-header">
-        <h1>FormFit</h1>
         <p className="muted">오늘도 스쿼트 해볼까요?</p>
       </header>
       <section className="hero-card">

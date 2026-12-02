@@ -1,4 +1,5 @@
 import { stages } from "./constants.js"
+import SquatLoader from './SquatLoader.jsx'
 
 export default function AnalysisScreen({
   analysisError,
@@ -11,7 +12,7 @@ export default function AnalysisScreen({
   return (
     <>
       <header className="analysis-heading">
-        {!analysisError && <div className="spinner" aria-hidden="true" />}
+        {!analysisError && <SquatLoader />}
         <h1>{analysisError ? '분석 상태를 확인해 주세요' : `${setNumber}세트를 분석하고 있어요`}</h1>
         {!analysisError && <p className="muted">{demo ? '예시 데이터로 분석 흐름을 보여드려요.' : '분석이 끝나면 결과가 자동으로 열려요.'}</p>}
       </header>
