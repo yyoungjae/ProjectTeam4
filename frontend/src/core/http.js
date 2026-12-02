@@ -1,3 +1,6 @@
+export const networkErrorTitle = '서버에 연결할 수 없어요.'
+export const networkErrorMessage = `현재 ${networkErrorTitle} 잠시 후 다시 시도하세요.`
+
 const errorMessages = {
   400: '입력값을 확인해 주세요.',
   401: '로그인 정보를 확인하거나 다시 로그인해 주세요.',
@@ -43,7 +46,7 @@ export function createRequest({ token = '', baseUrl = import.meta.env?.VITE_API_
       response = await fetch(base + path, { method, headers, body: requestBody, signal })
     } catch (error) {
       if (signal?.aborted || error?.name === 'AbortError') throw error
-      throw new ApiError('서버에 연결할 수 없어요. 백엔드 서버가 실행 중인지 확인해 주세요.', {
+      throw new ApiError(networkErrorMessage, {
         code: 'NETWORK_ERROR',
         cause: error,
       })

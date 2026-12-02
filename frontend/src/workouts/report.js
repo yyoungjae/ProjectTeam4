@@ -38,7 +38,7 @@ function readFeedback(feedback) {
     const body = item?.message ?? item?.suggestion
     const title = typeof heading === 'string' ? heading.trim() : ''
     const message = typeof body === 'string' ? body.trim() : ''
-    return title || message ? [{ title: title || message, message: title ? message : '' }] : []
+    return title || message ? [{ title: title || message, message: title ? message : '', metric: item?.metric }] : []
   })
 }
 

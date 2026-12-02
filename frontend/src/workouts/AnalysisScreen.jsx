@@ -1,3 +1,4 @@
+import { networkErrorMessage, networkErrorTitle } from '../core/http.js'
 import { stages } from "./constants.js"
 import SquatLoader from './SquatLoader.jsx'
 
@@ -8,6 +9,7 @@ export default function AnalysisScreen({
   analysisStep,
 }) {
   const steps = demo ? stages : ['영상 업로드 완료', '서버에서 영상 분석 중']
+  const connectionError = analysisError === networkErrorMessage ? analysisError.split(networkErrorTitle) : null
 
   return (
     <>
@@ -27,7 +29,11 @@ export default function AnalysisScreen({
             </li>
           ))}
         </ol>
-      ) : <p className="notice notice--error" role="alert">{analysisError}</p>}
+      ) : (
+        <p className="notice notice--error" role="alert">
+          {connectionError ? <>{connectionError[0]}<strong>{networkErrorTitle}</strong>{connectionError[1]}</> : analysisError}
+        </p>
+      )}
     </>
   )
 }

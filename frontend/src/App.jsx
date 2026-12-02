@@ -18,12 +18,13 @@ import { getSessionId, getSetId, getSets, isFailed, isReady, isSessionEnded, sta
 import './App.css'
 
 const tokenKey = 'formfit-access-token'
+const noSquatRepsMessage = '완료된 스쿼트 동작을 찾지 못했어요. 선 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.'
 const analysisErrorMessages = {
   VIDEO_UNREADABLE: '영상을 읽을 수 없어요. 재생되는 영상으로 다시 올려 주세요.',
   PERSON_NOT_DETECTED: '영상에서 사람을 찾지 못했어요. 전신이 보이는 측면 영상으로 다시 올려 주세요.',
-  NO_REPS_DETECTED: '완료된 스쿼트를 찾지 못했어요. 선 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.',
+  NO_REPS_DETECTED: noSquatRepsMessage,
   POSE_NOT_VISIBLE: '어깨부터 발목까지 안정적으로 보이는 측면 영상을 다시 올려 주세요.',
-  NO_SQUAT_REPS: '완료된 스쿼트를 찾지 못했어요. 서 있는 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.',
+  NO_SQUAT_REPS: noSquatRepsMessage,
   ANALYZER_UNAVAILABLE: '서버의 자세 분석 모델을 불러오지 못했어요. 서버 설정을 확인해 주세요.',
   ANALYSIS_FAILED: '서버에서 영상 분석을 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
 }
@@ -180,7 +181,7 @@ function App() {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => {
       controller.abort()
-      setAnalysisError('분석이 아직 끝나지 않았어요. 잠시 뒤 상태를 다시 확인해 주세요.')
+      setAnalysisError('분석이 오래 걸리고 있어요...')
     }, 120_000)
     let timer
 
@@ -534,7 +535,6 @@ function App() {
             setNumber={setNumber}
             demo={auth?.demo}
             target={target}
-            rpe={rpe}
           />
         )}
 

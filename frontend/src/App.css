@@ -139,8 +139,7 @@ h2 + .muted,
   letter-spacing: -.035em;
 }
 
-.hero-card p,
-.rest-card p {
+.hero-card p {
   color: #e4edff;
   font-size: .875rem;
 }
@@ -784,16 +783,113 @@ video {
 
 .rest-card {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 14px;
+  align-content: start;
+  gap: 8px;
 }
 
 .rest-card strong {
   font-size: 1.375rem;
 }
 
-.rest-card > div + div {
+.result-card-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #606975;
+}
+
+.result-card-heading svg {
+  flex: 0 0 .95em;
+  width: .95em;
+  height: .95em;
+  margin-top: .18em;
+}
+
+.rest-card .result-card-heading {
+  color: #e0e4eb;
+}
+
+.set-result-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.set-result-grid > * {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1;
+  overflow: auto;
+  padding: clamp(10px, 3vw, 14px);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.set-result-grid > .analysis-card {
+  align-content: start;
+  gap: 8px;
+}
+
+.set-result-grid > .analysis-card:only-child {
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+}
+
+.set-result-grid .result-metrics {
+  gap: 6px;
+}
+
+.set-result-grid .result-metrics strong {
+  display: block;
+  font-size: .875rem;
+  line-height: 1.25;
+}
+
+.set-result-grid .result-metric-wide {
+  grid-column: 1 / -1;
+}
+
+.result-feedback,
+.result-baseline-notice {
+  margin-bottom: 12px;
+}
+
+.result-feedback {
+  gap: 8px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.result-repetitions {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.result-feedback-part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.result-feedback-part h3 {
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.result-feedback-part > .muted {
+  text-align: right;
+}
+
+.result-feedback-value {
+  flex-shrink: 0;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
@@ -972,21 +1068,17 @@ video {
 }
 
 .report-table-scroll {
+  min-width: 0;
   overflow-x: auto;
 }
 
+.report-table th,
 .report-table td {
   white-space: nowrap;
+}
+
+.report-table td {
   font-variant-numeric: tabular-nums;
-}
-
-.report-details > summary {
-  font-weight: 750;
-  cursor: pointer;
-}
-
-.report-details[open] > summary {
-  margin-bottom: 5px;
 }
 
 .report-help {
