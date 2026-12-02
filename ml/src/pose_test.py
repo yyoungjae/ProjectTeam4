@@ -1,7 +1,5 @@
 ﻿import csv
-import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 import cv2
@@ -22,87 +20,57 @@ PoseLandmarkerOptions = mp.tasks.vision.PoseLandmarkerOptions
 RunningMode = mp.tasks.vision.RunningMode
 
 
-def get_runtime_model_path():
-    """MediaPipe가 읽을 수 있는 모델 경로를 반환한다.
-
-    Windows MediaPipe 실행 파일은 한글 경로의 모델 파일을 열지 못하는
-    경우가 있어, 그때만 임시 영문 경로에 사본을 만들어 사용한다.
-    원본 모델 파일은 수정하지 않는다.
-    """
-    if str(MODEL_PATH).isascii():
-        return MODEL_PATH
-
-    cache_dir = Path(tempfile.gettempdir()) / "squat_analysis_models"
-    runtime_path = cache_dir / MODEL_PATH.name
-    try:
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        if (
-            not runtime_path.exists()
-            or runtime_path.stat().st_size != MODEL_PATH.stat().st_size
-        ):
-            shutil.copy2(MODEL_PATH, runtime_path)
-    except OSError as error:
-        print("MediaPipe용 임시 모델 파일을 준비할 수 없습니다.")
-        print(error)
-        return None
-    return runtime_path
-
-
-def main():
+def extract_landmarks(video_path, output_csv, *, output_video=None, verbose=False):
+    video_path, output_csv = Path(video_path), Path(output_csv)
+    output_video = Path(output_video) if output_video is not None else None
     if not MODEL_PATH.is_file():
-        print("PoseLandmarker 모델 파일을 찾을 수 없습니다.")
-        print("모델 위치:", MODEL_PATH)
-        return 1
+        raise FileNotFoundError(f"PoseLandmarker 모델 파일이 없습니다: {MODEL_PATH}")
+    if not video_path.is_file():
+        raise FileNotFoundError(f"입력 영상 파일이 없습니다: {video_path}")
 
-    if not VIDEO_PATH.is_file():
-        print("입력 영상을 찾을 수 없습니다.")
-        print("영상 위치:", VIDEO_PATH)
-        return 1
+    output_csv.parent.mkdir(parents=True, exist_ok=True)
+    if output_video is not None:
+        output_video.parent.mkdir(parents=True, exist_ok=True)
 
-    OUTPUT_CSV.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_VIDEO.parent.mkdir(parents=True, exist_ok=True)
-
-    runtime_model_path = get_runtime_model_path()
-    if runtime_model_path is None:
-        return 1
-
+    # Windows MediaPipe는 비 ASCII 모델 경로 대신 메모리 버퍼를 사용한다.
+    model_options = (
+        BaseOptions(model_asset_path=str(MODEL_PATH))
+        if str(MODEL_PATH).isascii()
+        else BaseOptions(model_asset_buffer=MODEL_PATH.read_bytes())
+    )
     options = PoseLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=str(runtime_model_path)),
+        base_options=model_options,
         running_mode=RunningMode.VIDEO,
         num_poses=1,
     )
 
-    cap = cv2.VideoCapture(str(VIDEO_PATH))
+    cap = cv2.VideoCapture(str(video_path))
     writer = None
     try:
         if not cap.isOpened():
-            print("영상을 열 수 없습니다.")
-            return 1
+            raise ValueError("영상을 열 수 없습니다.")
 
         fps = cap.get(cv2.CAP_PROP_FPS)
         first_ok, first_frame = cap.read()
         if not first_ok:
-            print("영상의 첫 프레임을 읽을 수 없습니다.")
-            return 1
+            raise ValueError("영상의 첫 프레임을 읽을 수 없습니다.")
         height, width = first_frame.shape[:2]
         if fps <= 0:
             fps = 30.0
         if width <= 0 or height <= 0:
-            print("영상 해상도를 읽을 수 없습니다.")
-            return 1
+            raise ValueError("영상 해상도를 읽을 수 없습니다.")
 
-        writer = cv2.VideoWriter(
-            str(OUTPUT_VIDEO), cv2.VideoWriter_fourcc(*"mp4v"), fps,
-            (width, height),
-        )
-        if not writer.isOpened():
-            print("결과 영상을 만들 수 없습니다.")
-            print("출력 위치:", OUTPUT_VIDEO)
-            return 1
+        if output_video is not None:
+            writer = cv2.VideoWriter(
+                str(output_video), cv2.VideoWriter_fourcc(*"mp4v"), fps,
+                (width, height),
+            )
+            if not writer.isOpened():
+                raise ValueError(f"결과 영상을 만들 수 없습니다: {output_video}")
 
         frame_index = 0
         detected_frames = 0
-        with open(OUTPUT_CSV, "w", newline="", encoding="utf-8-sig") as file:
+        with output_csv.open("w", newline="", encoding="utf-8-sig") as file:
             csv_writer = csv.writer(file)
             csv_writer.writerow([
                 "frame", "timestamp_ms", "landmark_id", "x", "y", "z",
@@ -139,25 +107,38 @@ def main():
                                 landmark.visibility, landmark.presence,
                                 width, height,
                             ])
-                            x = int(landmark.x * width)
-                            y = int(landmark.y * height)
-                            if 0 <= x < width and 0 <= y < height:
-                                cv2.circle(frame, (x, y), 4, (0, 255, 0), -1)
+                            if writer is not None:
+                                x = int(landmark.x * width)
+                                y = int(landmark.y * height)
+                                if 0 <= x < width and 0 <= y < height:
+                                    cv2.circle(frame, (x, y), 4, (0, 255, 0), -1)
                     else:
                         csv_writer.writerow([
                             frame_index, timestamp_ms, -1, "", "", "", "", "",
                             width, height,
                         ])
 
-                    writer.write(frame)
+                    if writer is not None:
+                        writer.write(frame)
                     frame_index += 1
-                    if frame_index % 30 == 0:
+                    if verbose and frame_index % 30 == 0:
                         print(f"{frame_index} 프레임 처리 완료")
     finally:
         cap.release()
         if writer is not None:
             writer.release()
 
+    return frame_index, detected_frames
+
+
+def main():
+    try:
+        frame_index, detected_frames = extract_landmarks(
+            VIDEO_PATH, OUTPUT_CSV, output_video=OUTPUT_VIDEO, verbose=True
+        )
+    except (OSError, ValueError) as error:
+        print(error)
+        return 1
     print("\n분석 완료!")
     print("전체 프레임:", frame_index)
     print("관절 인식 프레임:", detected_frames)

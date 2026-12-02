@@ -31,13 +31,7 @@ def _rounded(value, digits=2):
     return round(float(value), digits) if pd.notna(value) else np.nan
 
 
-def extract_rep_features():
-    for path in (DETECTION_PATH, SUMMARY_PATH):
-        if not path.exists():
-            raise FileNotFoundError(f"필요한 파일을 찾을 수 없습니다: {path}")
-
-    detection_df = pd.read_csv(DETECTION_PATH)
-    summary_df = pd.read_csv(SUMMARY_PATH)
+def calculate_rep_features(detection_df, summary_df):
     required_detection = {"rep_id", "timestamp_ms", "smoothed_angle", "phase"}
     required_summary = {"rep_id", "min_knee_angle", "duration_ms"}
     missing = required_detection - set(detection_df.columns)
@@ -111,7 +105,13 @@ def extract_rep_features():
             "knee_valid_ratio": _rounded(len(valid_angles) / len(rep_frames)),
         })
 
-    result_df = pd.DataFrame(features, columns=OUTPUT_COLUMNS)
+    return pd.DataFrame(features, columns=OUTPUT_COLUMNS)
+
+
+def extract_rep_features():
+    result_df = calculate_rep_features(
+        pd.read_csv(DETECTION_PATH), pd.read_csv(SUMMARY_PATH)
+    )
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     result_df.to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
 

@@ -77,15 +77,12 @@ def calculate_torso_angles(shoulder, hip):
     return torso_angle, signed_angle
 
 
-def analyze_torso(camera_view="unknown", facing=None):
+def calculate_torso_frames(landmark_path, camera_view="unknown", facing=None):
     if camera_view not in {"side", "front", "unknown"}:
         raise ValueError("촬영 방향은 side, front, unknown 중 하나여야 합니다.")
     if facing is not None and (camera_view != "side" or facing not in {"left", "right"}):
         raise ValueError("화면을 향하는 방향 left/right은 측면 영상에서만 지정할 수 있습니다.")
-    if not LANDMARK_PATH.exists():
-        raise FileNotFoundError(f"랜드마크 파일을 찾을 수 없습니다: {LANDMARK_PATH}")
-
-    df = pd.read_csv(LANDMARK_PATH)
+    df = pd.read_csv(landmark_path)
     if not {"width", "height"}.issubset(df.columns):
         raise ValueError("영상 크기 정보가 없습니다. pose_test.py로 랜드마크 CSV를 다시 생성하세요.")
     required_columns = {"frame", "landmark_id", "x", "y", "visibility"}
@@ -167,12 +164,17 @@ def analyze_torso(camera_view="unknown", facing=None):
         "camera_view", "torso_tilt_plane", "forward_torso_angle", "torso_confidence",
         "shoulder_x", "shoulder_y", "hip_x", "hip_y",
     ])
+    return result_df, df["frame"].nunique()
+
+
+def analyze_torso(camera_view="unknown", facing=None):
+    result_df, frame_count = calculate_torso_frames(LANDMARK_PATH, camera_view, facing)
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     result_df.to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
 
     print("\n상체 기울기 분석 완료!")
     print(f"분석 영상: {VIDEO_NAME}")
-    print(f"전체 입력 프레임: {df['frame'].nunique()}")
+    print(f"전체 입력 프레임: {frame_count}")
     print(f"유효 상체 분석 프레임: {len(result_df)}")
     if not result_df.empty:
         print("\n상체 기울기 통계:")

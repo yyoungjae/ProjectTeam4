@@ -18,13 +18,7 @@ TORSO_PATH = RESULTS_DIR / f"{RESULT_PREFIX}_rep_torso_features.csv"
 OUTPUT_PATH = RESULTS_DIR / f"{RESULT_PREFIX}_combined_features.csv"
 
 
-def combine_features():
-    for path in (KNEE_PATH, TORSO_PATH):
-        if not path.exists():
-            raise FileNotFoundError(f"필요한 파일을 찾을 수 없습니다: {path}")
-
-    knee_df = pd.read_csv(KNEE_PATH)
-    torso_df = pd.read_csv(TORSO_PATH)
+def merge_rep_features(knee_df, torso_df):
     if "rep_id" not in knee_df.columns or "rep_id" not in torso_df.columns:
         raise ValueError("두 입력 CSV 모두 rep_id 컬럼이 필요합니다.")
     if knee_df["rep_id"].duplicated().any():
@@ -44,8 +38,11 @@ def combine_features():
     combined_df["torso_data_available"] = (
         combined_df.pop("_torso_merge") == "both"
     )
-    combined_df = combined_df.sort_values("rep_id").reset_index(drop=True)
+    return combined_df.sort_values("rep_id").reset_index(drop=True)
 
+
+def combine_features():
+    combined_df = merge_rep_features(pd.read_csv(KNEE_PATH), pd.read_csv(TORSO_PATH))
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     combined_df.to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
 

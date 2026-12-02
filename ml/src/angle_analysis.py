@@ -159,15 +159,8 @@ def select_analysis_angle(result_df):
     return result_df, primary_side, scores
 
 
-def main():
-    print("=" * 50)
-    print("무릎 관절 각도 분석 시작")
-    print("=" * 50)
-
-    if not INPUT_CSV.exists():
-        raise FileNotFoundError(f"랜드마크 CSV가 없습니다: {INPUT_CSV}")
-
-    df = pd.read_csv(INPUT_CSV)
+def calculate_knee_angles(landmark_path):
+    df = pd.read_csv(landmark_path)
     if not {"width", "height"}.issubset(df.columns):
         raise ValueError("영상 크기 정보가 없습니다. pose_test.py로 랜드마크 CSV를 다시 생성하세요.")
     has_presence_column = "presence" in df.columns
@@ -215,7 +208,14 @@ def main():
         first, last = int(result_df["frame"].min()), int(result_df["frame"].max())
         result_df = result_df.set_index("frame").reindex(range(first, last + 1)).rename_axis("frame").reset_index()
         result_df["timestamp_ms"] = result_df["timestamp_ms"].interpolate()
-    result_df, primary_side, scores = select_analysis_angle(result_df)
+    return select_analysis_angle(result_df)
+
+
+def main():
+    print("=" * 50)
+    print("무릎 관절 각도 분석 시작")
+    print("=" * 50)
+    result_df, primary_side, scores = calculate_knee_angles(INPUT_CSV)
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     result_df.to_csv(OUTPUT_CSV, index=False, encoding="utf-8-sig")
