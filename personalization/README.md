@@ -1,11 +1,9 @@
-# Formfit Role-2 개인화 알고리즘 v5 — Backend API
-
-v5는 v4의 분석·품질·피드백·누적 세트 추천 기능을 유지하면서, 백엔드에서 직접 호출할 수 있는 함수 인터페이스를 추가한 버전입니다.
+# Formfit Role-2 개인화 알고리즘
 
 ## 1. 백엔드에서 호출할 함수
 
 ```python
-from formfit_personalization_v5 import (
+from personalization import (
     analyze_set,
     build_baseline_from_reps,
     default_profile,
@@ -158,8 +156,8 @@ workout_result = finalize_workout(
 ## 6. 설치 및 테스트
 
 ```bash
-pip install -r formfit_personalization_v5/requirements.txt
-python -m unittest discover -s formfit_personalization_v5/tests -v
+pip install -r personalization/requirements.txt
+python -m unittest discover -s personalization/tests -v
 ```
 
 ## 주의 및 한계
