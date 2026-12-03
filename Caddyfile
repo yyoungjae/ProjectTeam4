@@ -1,0 +1,8 @@
+# DOMAIN 은 저장소 루트 .env 에서 들어온다 (예: api이름.duckdns.org)
+{$DOMAIN} {
+	# 영상 업로드 크기 (백엔드 MAX_UPLOAD_MB=300 과 맞춤)
+	request_body {
+		max_size 300MB
+	}
+	reverse_proxy backend:8000
+}
