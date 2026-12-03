@@ -6,9 +6,9 @@ pyjwt==2.15.0
 bcrypt==5.0.0
 python-multipart==0.0.32
 
-# 팀원 코드 실행용 (영재 ml/video_analyzer.py, 건우 Personal Algorithm/) — ml/requirements.txt 버전에 맞춤
+# 팀원 코드 실행용 (ml/video_analyzer.py, personalization/) — ml/requirements.txt 버전에 맞춤
 mediapipe==1.2.3
-opencv-python-headless==5.1.0.95
+opencv-contrib-python==5.1.0.95  # mediapipe 가 이 패키지를 쓴다 (headless 와 섞으면 충돌)
 pandas==3.1.1
 numpy==2.5.5
 

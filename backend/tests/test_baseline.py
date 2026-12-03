@@ -37,7 +37,7 @@ def test_내_세트로_기준_만들기(client):
     body = res.json()
     assert body["source"] == "video"
     assert body["set_id"] == set_id
-    # 임시 분석기 값: 올라오는 시간 1.2초, 한 렙 2.2초, 바닥 상체 31도 (건우 build_baseline 중앙값)
+    # 임시 분석기 값: 올라오는 시간 1.2초, 한 렙 2.2초, 바닥 상체 31도 (build_baseline 중앙값)
     assert body["values"]["ascent_duration_sec"] == 1.2
     assert body["values"]["duration_sec"] == 2.2
     assert body["values"]["bottom_torso_angle"] == 31.0

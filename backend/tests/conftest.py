@@ -14,8 +14,8 @@ from app.core.database import Base, engine
 from app.main import app
 from app.workouts import service as workout_service
 
-# 진짜 분석기(영재 코드)는 영상과 MediaPipe 모델 파일이 있어야 돌아간다.
-# 테스트에서는 영재 결과와 같은 모양의 가짜 결과로 바꿔 끼운다.
+# 진짜 분석기(ml/ 영상 분석 코드)는 영상과 MediaPipe 모델 파일이 있어야 돌아간다.
+# 테스트에서는 영상 분석 결과와 같은 모양의 가짜 결과로 바꿔 끼운다.
 FAKE_REPS = [
     {
         "rep_id": i,
