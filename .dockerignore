@@ -1,0 +1,14 @@
+# Docker 이미지에 넣지 않을 것 (빌드가 느려지거나 비밀값이 들어가는 것)
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/*.db
+**/.env
+backend/uploads
+backend/test_uploads
+results
+videos
+models
