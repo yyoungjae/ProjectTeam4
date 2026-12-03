@@ -32,7 +32,7 @@ def make_set(session_id, set_no=1, status="DONE", **kwargs) -> int:
     """DB 에 세트를 직접 만든다. status 가 DONE 이면 분석/판정 결과도 채워 둔다."""
     fields = dict(session_id=session_id, set_no=set_no, target_reps=10, rpe=7, status=status)
     if status == "DONE":
-        analysis = fake_analyze("fake.mp4")  # 분석기(영재 코드) 결과와 같은 모양의 가짜
+        analysis = fake_analyze("fake.mp4")  # 분석기(ml/ 영상 분석) 결과와 같은 모양의 가짜
         fields.update(
             video_path="uploads/1/1/secret.mp4",  # 서버 내부 경로 (응답에 나가면 안 됨)
             analysis=analysis,

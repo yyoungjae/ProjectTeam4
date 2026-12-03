@@ -55,13 +55,14 @@ def test_upload_returns_202_and_analysis_finishes(client):
     assert detail["status"] == "DONE"  # 백그라운드 분석이 끝난 뒤
     assert detail["target_reps"] == 10 and detail["rpe"] == 7
     assert detail["rep_count"] == 10
-    # 건우님 analyze_set() 이 오기 전까지 개인화 결과는 비워 둔다
-    assert detail["rest_sec"] is None
-    assert detail["next_target_reps"] is None
-    assert detail["change_score"] is None
-    assert detail["analysis"]["rep_count"] == 10  # 분석기(영재 코드) 결과가 그대로 저장된다
+    assert detail["analysis"]["rep_count"] == 10  # 분석기(ml/ 영상 분석) 결과가 그대로 저장된다
     assert "verdict" in detail["result"] and "recommendation" in detail["result"]
-    assert detail["result"]["personalization_report"] is None
+    # analyze_set() 결과가 그대로 저장된다 (기준이 없으면 기본 기준)
+    report = detail["result"]["personalization_report"]
+    assert report["baseline_profile"] == "default_profile"
+    assert report["rest_recommendation"]["recommended_rest_sec"] == detail["rest_sec"]
+    assert report["performance"]["performance_change_score"] == detail["change_score"]
+    assert detail["next_target_reps"] is None  # 개인화 v5 는 다음 세트 목표 횟수를 주지 않는다
     assert detail["analyzed_at"] is not None
 
 
@@ -260,7 +261,7 @@ def test_upload_to_ended_session_is_409(client):
 
 
 
-def test_분석기는_영재_함수를_그대로_부른다(monkeypatch):
+def test_분석기는_영상_분석_함수를_그대로_부른다(monkeypatch):
     import sys
     import types
 
@@ -273,3 +274,17 @@ def test_분석기는_영재_함수를_그대로_부른다(monkeypatch):
 
     assert analyzer.analyze("/data/a.mp4") == {"rep_count": 0, "reps": []}
     assert calls == ["/data/a.mp4"]
+
+
+def test_내_기준이_있으면_그_기준을_개인화_함수에_넘긴다(client):
+    headers = _auth(client)
+    session_id = start(client, headers)
+    first = upload(client, headers, session_id).json()["id"]  # 이 세트를 기준으로 삼는다
+    assert client.post("/api/baseline", json={"set_id": first}, headers=headers).status_code == 200
+
+    second = upload(client, headers, session_id).json()["id"]
+    report = client.get(f"/api/sets/{second}", headers=headers).json()["result"][
+        "personalization_report"
+    ]
+    assert report["baseline_profile"] == "user_profile"
+    assert report["baseline"]["baseline_reps"] == 10  # 첫 세트 10렙으로 만든 기준
