@@ -426,6 +426,13 @@ function App() {
     }, '영상 삭제 설정을 저장하지 못했어요.')
   }
 
+  function deleteAccount() {
+    perform(async () => {
+      if (!auth.demo) await api.deleteMe()
+      logout()
+    }, '회원 탈퇴를 완료하지 못했어요.')
+  }
+
   function rebuildBaseline() {
     perform(async () => {
       const completed = listFrom(await api.sessions(), 'sessions')
@@ -543,6 +550,7 @@ function App() {
             summary={summary}
             demo={auth?.demo}
             summaryBack={summaryBack}
+            loadSetResult={api.setResult}
           />
         )}
 
@@ -569,8 +577,16 @@ function App() {
             showGuide={showGuide}
             setShowGuide={setShowGuide}
             logout={logout}
+            openDeleteAccount={() => go('delete-account')}
             demo={auth?.demo}
           />
+        )}
+
+        {screen === 'delete-account' && (
+          <header className="screen-header">
+            <h1>정말로 회원을 탈퇴하시겠습니까?</h1>
+            <p className="muted">{auth?.demo ? '시연에서는 시작 화면으로 돌아가요.' : '계정과 운동 기록, 저장된 영상이 삭제돼요.'}</p>
+          </header>
         )}
       </main>
 
@@ -611,6 +627,14 @@ function App() {
       {screen === 'summary' && (
         <footer className="action-bar">
           <button className="coach-button" type="button" onClick={() => go(summaryBack)}>{summaryBack === 'history' ? '기록으로' : '홈으로'}</button>
+        </footer>
+      )}
+      {screen === 'delete-account' && (
+        <footer className="action-bar action-bar--split">
+          <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={deleteAccount}>
+            {pending ? '처리 중…' : '예'}
+          </button>
+          <button className="coach-button" type="button" disabled={pending} onClick={() => go('profile')}>아니오</button>
         </footer>
       )}
     </div>

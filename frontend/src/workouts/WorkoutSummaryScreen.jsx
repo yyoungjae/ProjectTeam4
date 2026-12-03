@@ -1,16 +1,46 @@
+import { useEffect, useState } from 'react'
 import { dateLabel, numberLabel, timeLabel } from '../core/format.js'
-import { getSets, sessionStart, sessionStats } from './session.js'
+import { unwrap } from '../core/response.js'
+import { getSetId, getSets, isReady, sessionStart, sessionStats, statusOf } from './session.js'
 import { ScoreChart } from './components.jsx'
 import { mostFrequentFeedback } from './report.js'
+import { normalizeSetResult } from './result.js'
 
-export default function WorkoutSummaryScreen({ summary, demo, summaryBack }) {
+export default function WorkoutSummaryScreen({ summary, demo, summaryBack, loadSetResult }) {
+  const [setFeedback, setSetFeedback] = useState(null)
   const stats = sessionStats(summary)
   const sets = getSets(summary)
-  const tip = mostFrequentFeedback(sets)
+  const tip = mostFrequentFeedback(setFeedback?.summary === summary ? setFeedback.sets : sets)
   const scores = sets.map((set, index) => ({
     label: `${set.set_number ?? set.set_no ?? index + 1}세트`,
     value: set.change_score ?? set.result?.change_score ?? set.recommendation?.change_score,
   }))
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const missing = getSets(summary).filter((set) => (
+      !Array.isArray(set.feedback) && isReady(statusOf(set)) && getSetId(set) != null
+    ))
+    if (!missing.length) return
+
+    async function loadFeedback() {
+      const replies = await Promise.allSettled(missing.map(async (set) => {
+        const id = getSetId(set)
+        const detail = unwrap(await loadSetResult(id, controller.signal))
+        return [id, normalizeSetResult(detail).feedback]
+      }))
+      if (controller.signal.aborted) return
+
+      const feedbackById = new Map(replies.filter((reply) => reply.status === 'fulfilled').map((reply) => reply.value))
+      setSetFeedback({ summary, sets: getSets(summary).map((set) => ({
+        ...set,
+        feedback: feedbackById.get(getSetId(set)) ?? set.feedback,
+      })) })
+    }
+
+    loadFeedback()
+    return () => controller.abort()
+  }, [summary, loadSetResult])
 
   return (
     <>

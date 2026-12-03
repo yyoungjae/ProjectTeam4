@@ -4,14 +4,23 @@ export function normalizeSetResult(detail) {
   const result = { ...detail.result, ...detail }
   const { analysis, recommendation, verdict } = result
   const personalization = result.personalization_report ?? recommendation?.personalization_report
-  const rawReps = analysis?.reps ?? result.reps ?? result.rep_details
-  const reps = listFrom(rawReps, 'reps')
+  const measurements = listFrom(analysis?.reps ?? result.reps ?? result.rep_details, 'reps')
+  const scoredReps = listFrom(personalization?.rep_scores, 'rep_scores')
+  const scoresById = new Map(scoredReps.filter((rep) => rep?.rep_id != null)
+    .map((rep) => [String(rep.rep_id), rep]))
+  const reps = (measurements.length ? measurements : scoredReps)
     .filter((rep) => rep && typeof rep === 'object')
-    .map((rep) => ({
-      ...rep,
-      rep_index: rep.rep_id ?? rep.rep_index ?? rep.rep_no,
-      duration_sec: rep.duration_sec ?? durationFromTimestamps(rep),
-    }))
+    .map((rep) => {
+      const repIndex = rep.rep_id ?? rep.rep_index ?? rep.rep_no
+      const score = scoresById.get(String(repIndex))
+      return {
+        ...rep,
+        rep_index: repIndex,
+        duration_sec: rep.duration_sec ?? durationFromTimestamps(rep),
+        quality_status: score?.quality_status ?? rep.quality_status,
+        performance_change_score: score ? score.performance_change_score : rep.performance_change_score,
+      }
+    })
   const postureFeedback = personalization?.feedback?.posture_feedback
   const feedback = postureFeedback?.length ? postureFeedback : result.feedback ?? verdict?.feedback
 

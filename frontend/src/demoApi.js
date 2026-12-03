@@ -4,7 +4,6 @@ import { baselineMedians, baselineMetrics, median } from './workouts/report.js'
 
 const { reps: reportReps, ...sampleReport } = personalizationSample
 const analysisTimeMs = 2500
-const dayMs = 24 * 60 * 60 * 1000
 
 // Sample knee angles and repetition times taken from the handoff CSVs.
 const sampleReps = [
@@ -21,7 +20,7 @@ function checkSignal(signal) {
   signal?.throwIfAborted()
 }
 
-function makeSet(sessionId, setNumber, { target_reps, rpe, time, complete, use_sample = false }) {
+function makeSet(sessionId, setNumber, { target_reps, rpe, time, use_sample = false }) {
   const report = use_sample ? sampleReport : null
   const repData = sampleReps[(setNumber - 1) % sampleReps.length]
   const reps = report ? reportReps : repData.map(([angle, duration], index) => ({
@@ -31,7 +30,7 @@ function makeSet(sessionId, setNumber, { target_reps, rpe, time, complete, use_s
   }))
 
   return {
-    submittedAt: time - (complete ? analysisTimeMs : 0),
+    submittedAt: time,
     result: {
       set_id: `${sessionId}-set-${setNumber}`,
       set_number: setNumber,
@@ -52,8 +51,8 @@ function makeSet(sessionId, setNumber, { target_reps, rpe, time, complete, use_s
   }
 }
 
-function makeSession(id, startedAt, endedAt = null) {
-  return { id, startedAt, endedAt, sets: [] }
+function makeSession(id, startedAt) {
+  return { id, startedAt, endedAt: null, sets: [] }
 }
 
 function setState(entry, now) {
@@ -109,20 +108,7 @@ function buildBaseline(entry) {
 
 export function createDemoApi() {
   const profile = { nickname: '폼핏 러너', email: 'demo@formfit.local', delete_video_after_analysis: true }
-  const runs = [2, 4, 6].map((daysAgo, index) => {
-    const startedAt = Date.now() - daysAgo * dayMs
-    const endedAt = startedAt + (18 + index * 3) * 60 * 1000
-    const session = makeSession(`sample-${index + 1}`, startedAt, endedAt)
-    const count = index === 1 ? 3 : 2
-    for (let i = 0; i < count; i++) {
-      const entry = makeSet(session.id, i + 1, {
-        target_reps: 10, rpe: 3 + (index % 2), time: endedAt, complete: true,
-      })
-      entry.result.change_score = 28 - index * 4 + i * 2
-      session.sets.push(entry)
-    }
-    return session
-  })
+  const runs = []
   let nextSessionId = 1
   let personalBaseline = null
 
@@ -206,7 +192,7 @@ export function createDemoApi() {
         throw demoError(409, 'SET_PROCESSING', '앞선 세트의 분석이 진행 중이에요.')
       }
 
-      const entry = makeSet(session.id, session.sets.length + 1, { target_reps, rpe, time, complete: false, use_sample })
+      const entry = makeSet(session.id, session.sets.length + 1, { target_reps, rpe, time, use_sample })
       session.sets.push(entry)
       return { set_id: entry.result.set_id, status: 'queued' }
     },
@@ -257,8 +243,7 @@ export function createDemoApi() {
       const now = Date.now()
       const entry = set_id
         ? getSet(set_id)
-        : runs.filter((session) => !session.id.startsWith('sample-'))
-          .flatMap((session) => session.sets.toReversed())
+        : runs.flatMap((session) => session.sets.toReversed())
           .find((set) => setState(set, now).status === 'completed')
 
       if (!entry || setState(entry, now).status !== 'completed') {

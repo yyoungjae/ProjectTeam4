@@ -17,6 +17,7 @@ export default function ProfileScreen({
   showGuide,
   setShowGuide,
   logout,
+  openDeleteAccount,
   demo,
 }) {
   const baselineValues = baseline?.values ?? baseline
@@ -69,6 +70,9 @@ export default function ProfileScreen({
           {showGuide && <p className="muted">몸 전체가 보이도록 측면에서 촬영하세요. {VIDEO_FORMAT_LABEL} 형식의 {VIDEO_LIMIT_MB}MB 이하 영상을 올릴 수 있어요.</p>}
         </section>
         <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={logout}>{demo ? '시연 종료' : '로그아웃'}</button>
+        <button className="text-button profile-withdraw" type="button" disabled={pending} onClick={openDeleteAccount}>
+          회원 탈퇴
+        </button>
       </div>
     </>
   )

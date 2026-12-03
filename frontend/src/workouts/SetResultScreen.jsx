@@ -1,8 +1,14 @@
 import { numberLabel } from '../core/format.js'
-import { baselineMedians, compareWithBaseline, firstFeedback } from './report.js'
+import { baselineMedians, captureWarningMessage, compareWithBaseline, firstFeedback } from './report.js'
 
 // Matches MIN_REPS_FOR_TREND in the personalization algorithm.
 const minRepsForTrend = 4
+const trendDescriptions = {
+  '기준 범위와 유사': '초반과 후반의 동작 차이가 작았어요.',
+  '일부 변화 관찰': '초반과 후반의 동작에 일부 변화가 있었어요.',
+  '변화 확인 필요': '초반과 후반의 동작 차이를 확인해 보세요.',
+  '큰 변화 관찰': '초반과 후반의 동작 차이가 컸어요.',
+}
 const repetitionMetrics = [
   { key: 'min_knee_angle', label: '최저 무릎 각도', unit: '°', digits: 1 },
   { key: 'max_torso_angle', label: '최대 상체 기울기', unit: '°', digits: 1 },
@@ -33,6 +39,21 @@ function ResultHeading({ icon, children }) {
   return <h2 className="result-card-heading"><ResultIcon name={icon} /><span>{children}</span></h2>
 }
 
+function ResultDetails({ icon, title, children }) {
+  return (
+    <details className="surface result-details">
+      <summary className="result-details-summary">
+        <span className="result-card-heading"><ResultIcon name={icon} /><span>{title}</span></span>
+        <svg className="result-details-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div className="result-details-body">{children}</div>
+    </details>
+  )
+}
+
 function differenceLabel({ current, reference, unit, digits }) {
   const rounded = Number((current - reference).toFixed(digits))
   if (rounded === 0) return numberLabel(0, unit, digits)
@@ -43,14 +64,21 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
   const { reps, feedback, personalization_report: personalization } = result
   const trend = personalization?.performance?.within_set_trend ?? result.verdict?.within_set_trend
   const repsNeededForTrend = minRepsForTrend - (trend?.repetitions ?? result.rep_count ?? reps.length)
-  const trendMessage = trend?.available === false && (
-    repsNeededForTrend > 0 ? `앞으로 ${repsNeededForTrend}회 더해서 내 자세의 추세를 보세요!` : trend.status
-  )
+  let trendMessage = trend?.status
+  if (trend?.available) {
+    trendMessage = trendDescriptions[trend.status] ?? trend.status ?? '초반과 후반의 동작을 비교했어요.'
+  } else if (trend?.available === false && repsNeededForTrend > 0) {
+    trendMessage = `앞으로 ${repsNeededForTrend}회 더해서 내 자세의 추세를 보세요!`
+  }
   const tip = firstFeedback(feedback)
   const reportFeatures = personalization?.baseline?.features
   const comparisonValues = reportFeatures
     ? baselineMedians(reportFeatures)
     : result.verdict?.reference ?? baseline?.values
+  const isPreset = personalization?.baseline_profile === 'default_profile'
+    || personalization?.baseline?.profile_type === 'default_seed_reference'
+    || (!reportFeatures && baseline?.source === 'preset')
+  const comparisonTitle = isPreset ? '기본 기준과 비교' : '개인 기준과 비교'
   const captureWarning = result.verdict?.capture_warning || Boolean(personalization?.capture_warnings?.length)
   const comparisons = compareWithBaseline(reps, comparisonValues)
   const isBaselineSet = baseline?.set_id != null && String(baseline.set_id) === String(result.set_id)
@@ -58,16 +86,20 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
   const needsCaptureMessage = !isBaselineSet && captureWarning && tip?.metric !== 'recording_setup'
   const columns = repetitionMetrics.filter(({ key }) => reps.some((rep) => Number.isFinite(rep[key])))
   const hasQuality = reps.some((rep) => qualityLabels[rep.quality_status])
-  const changeScore = personalization?.performance?.performance_change_score ?? result.change_score
-  const fatigueScore = personalization?.fatigue?.score
+  const hasRepScores = !captureWarning && reps.some((rep) => Number.isFinite(rep.performance_change_score))
   const quality = personalization?.quality_summary
-  const showChangeScore = !captureWarning && Number.isFinite(changeScore)
-  const showTrendScore = trend?.available && Number.isFinite(trend.score)
+  const { evaluated = 0, caution = 0, abstained = 0 } = quality ?? {}
+  const qualityMessage = quality && (caution > 0 || abstained > 0
+    ? `평가 ${evaluated}회 · 주의 ${caution}회 · 보류 ${abstained}회`
+    : `${evaluated}회 분석 완료`)
   const rest = result.recommended_rest_seconds
   const hasRestTime = Number.isFinite(rest) && rest >= 0
+  const roundedRest = hasRestTime ? Math.round(rest / 10) * 10 : 0
+  const restMinutes = Math.floor(roundedRest / 60)
+  const restSeconds = roundedRest % 60
   const nextTarget = result.next_target_reps
-  const restMessage = personalization?.feedback?.rest_feedback?.message
-    ?? personalization?.rest_recommendation?.explanation ?? result.recommendation?.reason
+  const hasRestDecision = hasRestTime || Boolean(personalization?.rest_recommendation
+    ?? personalization?.feedback?.rest_feedback ?? result.recommendation?.reason)
   const nextWorkout = personalization?.set_recommendation ?? personalization?.feedback?.next_session?.sets
   const nextWorkoutSets = nextWorkout?.recommended_sets
 
@@ -87,14 +119,18 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
           </div>
         ) : !needsCaptureMessage && <p className="muted">이번 세트에 표시할 피드백이 없어요.</p>}
         {needsCaptureMessage && (
-          <p className="notice notice--error">기준 영상과 차이가 커요. 같은 위치와 각도에서 촬영했는지 확인해 주세요.</p>
+          <p className="notice notice--error">{captureWarningMessage}</p>
         )}
-        {(hasRestTime || restMessage) && (
+        {hasRestDecision && (
           <section className="result-feedback-part">
             {hasRestTime ? (
               <>
                 <h3>휴식 시간</h3>
-                <strong className="result-feedback-value">{Number((rest / 60).toFixed(1))}분</strong>
+                <strong className="result-feedback-value">
+                  {(restMinutes > 0 || restSeconds === 0) && <>{restMinutes}<span className="result-feedback-unit">분</span></>}
+                  {restMinutes > 0 && restSeconds > 0 && ' '}
+                  {restSeconds > 0 && <>{restSeconds}<span className="result-feedback-unit">초</span></>}
+                </strong>
               </>
             ) : (
               <>
@@ -104,12 +140,12 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
             )}
           </section>
         )}
-        {Number.isInteger(nextWorkoutSets) && (
-          <section className="result-feedback-part">
-            <h3>다음 운동 세트 수</h3>
-            <strong className="result-feedback-value">{nextWorkoutSets}세트</strong>
-          </section>
-        )}
+        <section className="result-feedback-part">
+          <h3>다음 운동 세트 수</h3>
+          <strong className="result-feedback-value">
+            {Number.isInteger(nextWorkoutSets) ? <>{nextWorkoutSets}<span className="result-feedback-unit">세트</span></> : '-'}
+          </strong>
+        </section>
       </section>
 
       {result.baseline_notice ? (
@@ -122,40 +158,31 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
         </p>
       )}
 
-      <div className="screen-stack set-result-grid">
+      <div className="screen-stack set-result-content">
         {Number.isFinite(nextTarget) && (
           <section className="rest-card">
             <div><ResultHeading icon="target">다음 세트 목표</ResultHeading><strong>{numberLabel(nextTarget, '회')}</strong></div>
           </section>
         )}
-        {(showTrendScore || trendMessage || showChangeScore || Number.isFinite(fatigueScore) || quality) && (
+        {(trendMessage || qualityMessage) && (
           <section className="surface analysis-card">
             <ResultHeading icon="overview">세트 분석 요약</ResultHeading>
             <div className="result-metrics">
-              {showTrendScore && <div><span>초반 대비 후반 변화</span><strong>{numberLabel(trend.score, '', 1)} / 100</strong></div>}
-              {trendMessage && <p className="muted result-metric-wide">{trendMessage}</p>}
-              {showChangeScore && <div><span>동작 변화 점수</span><strong>{numberLabel(changeScore, '', 1)} / 100</strong></div>}
-              {Number.isFinite(fatigueScore) && <div><span>피로도 종합 점수</span><strong>{numberLabel(fatigueScore, '', 2)} / 100</strong></div>}
-              {quality && (
-                <div className="result-metric-wide">
-                  <span>반복 분석 품질</span>
-                  <strong>평가 {quality.evaluated ?? 0}회 · 주의 {quality.caution ?? 0}회 · 보류 {quality.abstained ?? 0}회</strong>
-                </div>
-              )}
+              {trendMessage && <div><span>세트 내 변화</span><strong>{trendMessage}</strong></div>}
+              {qualityMessage && <div><span>반복 분석 품질</span><strong>{qualityMessage}</strong></div>}
             </div>
           </section>
         )}
 
         {showComparison && (
-          <section className="surface analysis-card">
-            <ResultHeading icon="comparison">개인 기준과 비교</ResultHeading>
+          <ResultDetails icon="comparison" title={comparisonTitle}>
             {Number.isFinite(personalization?.baseline?.baseline_reps) && (
               <p className="muted">기준 {personalization.baseline.baseline_reps}회와 이번 세트 {reps.length}회의 중앙값을 비교해요.</p>
             )}
-            <div className="report-table-scroll" tabIndex={0} role="region" aria-label="개인 기준 비교표">
+            <div className="report-table-scroll" tabIndex={0} role="region" aria-label={comparisonTitle}>
               <table className="rep-table report-table">
                 <thead>
-                  <tr><th scope="col">지표</th><th scope="col">내 기준</th><th scope="col">이번 세트</th><th scope="col">차이</th></tr>
+                  <tr><th scope="col">지표</th><th scope="col">{isPreset ? '기본 기준' : '내 기준'}</th><th scope="col">이번 세트</th><th scope="col">차이</th></tr>
                 </thead>
                 <tbody>
                   {comparisons.map((metric) => (
@@ -169,35 +196,36 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
                 </tbody>
               </table>
             </div>
-          </section>
+          </ResultDetails>
         )}
-      </div>
 
-      <section className="surface analysis-card result-repetitions">
-        <ResultHeading icon="repetitions">반복별 분석</ResultHeading>
-        {reps.length > 0 ? (
-          <div className="report-table-scroll" tabIndex={0} role="region" aria-label="반복별 분석표">
-            <table className="rep-table report-table">
-              <thead>
-                <tr>
-                  <th scope="col">반복</th>
-                  {columns.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}
-                  {hasQuality && <th scope="col">평가 상태</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {reps.map((rep, index) => (
-                  <tr key={rep.rep_index ?? index}>
-                    <th scope="row">{rep.rep_index ?? index + 1}회</th>
-                    {columns.map(({ key, unit, digits }) => <td key={key}>{numberLabel(rep[key], unit, digits)}</td>)}
-                    {hasQuality && <td>{qualityLabels[rep.quality_status] ?? '—'}</td>}
+        <ResultDetails icon="repetitions" title="반복별 분석">
+          {reps.length > 0 ? (
+            <div className="report-table-scroll" tabIndex={0} role="region" aria-label="반복별 분석표">
+              <table className="rep-table report-table">
+                <thead>
+                  <tr>
+                    <th scope="col">반복</th>
+                    {columns.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}
+                    {hasQuality && <th scope="col">평가 상태</th>}
+                    {hasRepScores && <th scope="col">변화 점수 / 100</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <p className="muted report-help">표시할 반복별 결과가 없어요.</p>}
-      </section>
+                </thead>
+                <tbody>
+                  {reps.map((rep, index) => (
+                    <tr key={rep.rep_index ?? index}>
+                      <th scope="row">{rep.rep_index ?? index + 1}회</th>
+                      {columns.map(({ key, unit, digits }) => <td key={key}>{numberLabel(rep[key], unit, digits)}</td>)}
+                      {hasQuality && <td>{qualityLabels[rep.quality_status] ?? '—'}</td>}
+                      {hasRepScores && <td>{numberLabel(rep.performance_change_score, '', 1)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="muted report-help">표시할 반복별 결과가 없어요.</p>}
+        </ResultDetails>
+      </div>
     </>
   )
 }

@@ -1,3 +1,5 @@
+export const captureWarningMessage = '기준 영상과 차이가 커요. 같은 위치와 각도에서 촬영했는지 확인해 주세요.'
+
 export const baselineMetrics = [
   { key: 'range_of_motion', label: '동작 범위', unit: '°', digits: 1 },
   { key: 'duration_sec', label: '반복 시간', unit: '초', digits: 2 },
@@ -34,6 +36,7 @@ function readFeedback(feedback) {
   if (!Array.isArray(feedback)) return []
   return feedback.flatMap((item) => {
     if (typeof item === 'string' && item.trim()) return [{ title: item.trim(), message: '' }]
+    if (item?.metric === 'recording_setup') return [{ title: captureWarningMessage, message: '', metric: item.metric }]
     const heading = item?.title ?? item?.observation ?? item?.status
     const body = item?.message ?? item?.suggestion
     const title = typeof heading === 'string' ? heading.trim() : ''
