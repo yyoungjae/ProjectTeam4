@@ -100,8 +100,6 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
   const nextTarget = result.next_target_reps
   const hasRestDecision = hasRestTime || Boolean(personalization?.rest_recommendation
     ?? personalization?.feedback?.rest_feedback ?? result.recommendation?.reason)
-  const nextWorkout = personalization?.set_recommendation ?? personalization?.feedback?.next_session?.sets
-  const nextWorkoutSets = nextWorkout?.recommended_sets
 
   return (
     <>
@@ -140,12 +138,6 @@ export default function SetResultScreen({ result, setNumber, demo, target, basel
             )}
           </section>
         )}
-        <section className="result-feedback-part">
-          <h3>다음 운동 세트 수</h3>
-          <strong className="result-feedback-value">
-            {Number.isInteger(nextWorkoutSets) ? <>{nextWorkoutSets}<span className="result-feedback-unit">세트</span></> : '-'}
-          </strong>
-        </section>
       </section>
 
       {result.baseline_notice ? (
