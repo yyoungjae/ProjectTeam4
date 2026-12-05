@@ -90,6 +90,8 @@ def create_set(
     video: UploadFile,
     target_reps: int,
     rpe: int,
+    depth_goal_deg: int | None = None,
+    parallel_goal: bool = False,
 ) -> WorkoutSet:
     """영상을 저장하고 세트를 PENDING 으로 만든다. 분석은 router 가 백그라운드로 따로 돌린다."""
     session = _get_my_session(db, user, session_id)
@@ -104,6 +106,8 @@ def create_set(
             video_path=video_path,
             target_reps=target_reps,
             rpe=rpe,
+            analysis=({"parallel_goal": True} if parallel_goal else
+                      {"depth_goal_deg": depth_goal_deg} if depth_goal_deg is not None else None),
         )
         return workout_repository.save_set(db, workout_set)
     except Exception:
@@ -131,6 +135,11 @@ def process_set(set_id: int) -> None:
             baseline = my_baseline.values if my_baseline else None
             profile = my_baseline.profile if my_baseline else None  # 없으면 기본 기준으로 계산
             analysis = analyze(workout_set.video_path)  # 1번
+            depth_goal = (workout_set.analysis or {}).get("depth_goal_deg")
+            if depth_goal is not None:
+                analysis["depth_goal_deg"] = depth_goal
+            if (workout_set.analysis or {}).get("parallel_goal"):
+                analysis["parallel_goal"] = True
             verdict = judge(analysis, baseline)  # 2번
             previous_sets = [
                 {

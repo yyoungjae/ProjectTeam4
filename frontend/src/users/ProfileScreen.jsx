@@ -46,7 +46,7 @@ export default function ProfileScreen({
           </section>
         )}
         <section className="surface screen-stack">
-          <div><h2>개인 기준 동작</h2><p className="muted">{baseline?.source === 'preset' ? '팀 예시 영상의 기준을 사용하고 있어요.' : baseline ? dateLabel(baseline.created_at) + '에 만든 기준이에요.' : '기준으로 쓸 운동을 먼저 완료해 주세요.'}</p></div>
+          <div><h2>개인 기준 동작</h2><p className="muted">{baseline?.source === 'preset' ? '기본 자세 평가를 사용 중이에요. 완료한 운동 세트로 개인 기준을 만들 수 있어요.' : baseline ? dateLabel(baseline.created_at) + '에 만든 기준이에요.' : '기준으로 쓸 운동을 먼저 완료해 주세요.'}</p></div>
           {availableMetrics.length > 0 && (
             <dl className="baseline-metrics">
               {availableMetrics.map(({ key, label, unit, digits }) => (

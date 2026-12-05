@@ -14,7 +14,23 @@ def recommend(
     previous_sets: list[dict],
     rpe: int | None,
 ) -> dict:
-    """baseline_profile 이 None 이면 개인화 코드가 기본 기준으로 계산한다."""
+    """Use personal comparisons only when a personal profile is available."""
+    if not baseline_profile or baseline_profile.get("profile_type") == "default_seed_reference":
+        return {
+            "rest_sec": None,
+            "next_target_reps": None,
+            "change_score": None,
+            "reason": None,
+            "personalization_report": {"baseline_profile": "default_profile"},
+        }
+    if not current["analysis"]["reps"]:
+        return {
+            "rest_sec": None,
+            "next_target_reps": None,
+            "change_score": None,
+            "reason": None,
+            "personalization_report": {},
+        }
     result = algorithm.analyze_set(current["analysis"]["reps"], baseline_profile, rpe)
     report = to_jsonable(result["report"])
     return {

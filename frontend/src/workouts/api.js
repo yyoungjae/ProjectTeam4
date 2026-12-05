@@ -23,7 +23,7 @@ export function validateVideo(video) {
   }
 }
 
-function createSetFormData({ video, rpe, target_reps } = {}) {
+function createSetFormData({ video, rpe, target_reps, depth_goal_deg, parallel_goal } = {}) {
   validateVideo(video)
   const numericRpe = Number(rpe)
   if (!Number.isInteger(numericRpe) || numericRpe < 1 || numericRpe > effortLabels.length) {
@@ -39,6 +39,8 @@ function createSetFormData({ video, rpe, target_reps } = {}) {
   formData.append('rpe', String(numericRpe))
 
   formData.append('target_reps', String(targetReps))
+  if (depth_goal_deg != null) formData.append('depth_goal_deg', String(depth_goal_deg))
+  if (parallel_goal) formData.append('parallel_goal', 'true')
   return formData
 }
 

@@ -1,6 +1,6 @@
 """개인 기준 동작 로직. 기준 계산은 개인화 함수가 하고, 여기서는 저장만 한다.
 
-- 기본 기준(preset): default_profile() 결과를 그대로 저장한다.
+- 기본 기준(preset): 시작 모드 선택을 저장한다.
 - 내 영상(video): 분석이 끝난 내 세트의 렙 목록으로 build_baseline_from_reps() 를 불러
   결과를 저장한다.
   (세트가 나중에 지워져도 기준은 남도록 결과를 복사해 둔다)
@@ -24,7 +24,7 @@ def get_baseline(db: Session, user: User) -> Baseline | None:
 
 def save_baseline(db: Session, user: User, req: BaselineCreateRequest) -> Baseline:
     if req.source == "preset":
-        source, set_id, profile = "preset", None, to_jsonable(algorithm.default_profile())
+        source, set_id, profile = "preset", None, {}
     else:
         workout_set = workout_repository.find_set_by_id(db, req.set_id)
         workout_session = (

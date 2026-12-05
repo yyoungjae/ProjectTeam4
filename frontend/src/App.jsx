@@ -59,6 +59,7 @@ function App() {
   const [videoState, setVideoState] = useState('empty')
   const [videoError, setVideoError] = useState('')
   const [target, setTarget] = useState(15)
+  const [depthGoal, setDepthGoal] = useState('parallel')
   const [rpe, setRpe] = useState(null)
   const [setNumber, setSetNumber] = useState(1)
   const [setId, setSetId] = useState(null)
@@ -360,7 +361,9 @@ function App() {
   function handleAnalyze(event) {
     event.preventDefault()
     if (!video || rpe === null || !['ready', 'server-check'].includes(videoState)) return
-    analyzeSet({ video, rpe, target_reps: target })
+    const goal = !calibrating && !auth?.demo ? depthGoal : ''
+    analyzeSet({ video, rpe, target_reps: target, parallel_goal: goal === 'parallel',
+      depth_goal_deg: goal && goal !== 'parallel' ? Number(goal) : undefined })
   }
 
   function handleSampleAnalyze() {
@@ -521,6 +524,8 @@ function App() {
             handleSampleAnalyze={handleSampleAnalyze}
             target={target}
             setTarget={setTarget}
+            depthGoal={depthGoal}
+            setDepthGoal={setDepthGoal}
             rpe={rpe}
             setRpe={setRpe}
           />

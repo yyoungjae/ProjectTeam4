@@ -17,6 +17,8 @@ export default function SetInputScreen({
   demo,
   handleSampleAnalyze,
   target,
+  depthGoal,
+  setDepthGoal,
   setTarget,
   rpe,
   setRpe,
@@ -68,6 +70,19 @@ export default function SetInputScreen({
             </div>
           )}
         </div>
+        {!calibrating && !demo && (
+          <details className="surface analysis-card">
+            <summary>{depthGoal === 'parallel' ? '깊이 목표 · 허벅지 수평' : `깊이 목표 ${depthGoal}° 이상`}</summary>
+            <label htmlFor="depth-goal">깊이 목표</label>
+            <select id="depth-goal" value={depthGoal} disabled={pending} onChange={(event) => setDepthGoal(event.target.value)}>
+              <option value="70">70° 이상</option>
+              <option value="90">90° 이상</option>
+              <option value="110">110° 이상</option>
+              <option value="parallel">허벅지 수평 또는 그 아래</option>
+            </select>
+            <p className="muted">무릎 굴곡이나 측면 영상의 허벅지 수평을 목표로 선택할 수 있어요.</p>
+          </details>
+        )}
         <section className="surface target-row">
           <div><h2>목표 횟수</h2><p className="muted">이번 세트에서 하려는 횟수</p></div>
           <div className="stepper">

@@ -7,6 +7,8 @@ import tempfile
 from numbers import Integral
 from pathlib import Path
 
+import pandas as pd
+
 from .src.angle_analysis import calculate_knee_angles
 from .src.combined_features import merge_rep_features
 from .src.pose_test import extract_landmarks
@@ -14,6 +16,8 @@ from .src.rep_features import calculate_rep_features
 from .src.rep_torso_features import calculate_rep_torso_features
 from .src.squat_detection import analyze_file
 from .src.torso_analysis import calculate_torso_frames
+from .src.basic_posture import evaluate_depth, measure_side_frames, measure_side_rep
+from .src.squat_candidate import is_squat_candidate
 
 
 _VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv"}
@@ -61,15 +65,34 @@ def analyze(video_path: str) -> dict:
         if detected_frames == 0:
             raise VideoAnalysisError("PERSON_NOT_DETECTED", "영상에서 사람을 감지하지 못했습니다.")
 
-        knee_frames, _, _ = calculate_knee_angles(landmarks_path)
+        knee_frames, side, _ = calculate_knee_angles(landmarks_path)
         knee_frames.to_csv(knees_path, index=False)
         detection, attempts, _ = analyze_file(knees_path)
-        knee_reps = calculate_rep_features(detection, attempts)
+        side_frames = measure_side_frames(pd.read_csv(landmarks_path), side)
+        accepted_ids = [
+            row["rep_id"] for row in attempts.to_dict("records")
+            if row["outcome"] in {"COMPLETED", "SHALLOW"}
+            and is_squat_candidate(row, side_frames)
+        ]
+        attempts = attempts[attempts["rep_id"].isin(accepted_ids)]
+        assessment_frames = detection.copy()
+        assessment_frames["rep_completed"] = assessment_frames["attempt_outcome"].isin(
+            ["COMPLETED", "SHALLOW"]
+        )
+        knee_reps = calculate_rep_features(assessment_frames, attempts)
+        assessments = [evaluate_depth(row) for row in knee_reps.to_dict("records")]
         if knee_reps.empty:
-            raise VideoAnalysisError("NO_REPS_DETECTED", "완료된 스쿼트 반복이 없습니다.")
+            raise VideoAnalysisError("NO_REPS_DETECTED", "측면 영상에서 완료된 스쿼트 반복을 확인하지 못했습니다.")
+
+        knees = detection.set_index("frame")["smoothed_angle"].to_dict()
+        attempts_by_id = attempts.set_index("rep_id").to_dict("index")
+        for assessment in assessments:
+            assessment["side_view"] = measure_side_rep(
+                attempts_by_id[assessment["rep_id"]], side_frames, knees
+            )
 
         torso_frames, _ = calculate_torso_frames(landmarks_path)
-        torso_reps = calculate_rep_torso_features(detection, torso_frames, attempts)
+        torso_reps = calculate_rep_torso_features(assessment_frames, torso_frames, attempts)
         combined = merge_rep_features(knee_reps, torso_reps)
 
         reps = []
@@ -79,4 +102,4 @@ def analyze(video_path: str) -> dict:
             rep["rep_no"] = rep["rep_id"]
             reps.append(rep)
 
-        return {"rep_count": len(reps), "reps": reps}
+        return {"rep_count": len(reps), "reps": reps, "basic_posture": assessments}

@@ -68,8 +68,10 @@ def upload_set(
     video: Annotated[UploadFile, File(description="측면 촬영 영상 (mp4, mov, webm, mkv)")],
     target_reps: Annotated[int, Form(ge=1, le=100)],
     rpe: Annotated[int, Form(ge=1, le=10)],
+    depth_goal_deg: Annotated[int | None, Form(ge=1, le=180)] = None,
+    parallel_goal: Annotated[bool, Form()] = False,
 ):
-    workout_set = service.create_set(db, user, session_id, video, target_reps, rpe)
+    workout_set = service.create_set(db, user, session_id, video, target_reps, rpe, depth_goal_deg, parallel_goal)
     background_tasks.add_task(service.process_set, workout_set.id)  # 응답을 보낸 뒤에 실행됨
     return workout_set
 
