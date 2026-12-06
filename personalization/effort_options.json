@@ -1,0 +1,34 @@
+[
+  {
+    "level": 1,
+    "key": "easy",
+    "label": "여유 있음",
+    "description": "4회 이상 더 반복할 여유가 있었음",
+    "rir_hint": "약 4회 이상",
+    "rpe": 6
+  },
+  {
+    "level": 2,
+    "key": "moderate",
+    "label": "보통",
+    "description": "약 3회 정도 더 반복할 수 있었음",
+    "rir_hint": "약 3회",
+    "rpe": 7
+  },
+  {
+    "level": 3,
+    "key": "hard",
+    "label": "힘듦",
+    "description": "약 2회 정도 더 반복할 수 있었음",
+    "rir_hint": "약 2회",
+    "rpe": 8
+  },
+  {
+    "level": 4,
+    "key": "very_hard",
+    "label": "매우 힘듦",
+    "description": "1회 이하만 더 가능하거나 추가 반복이 어려웠음",
+    "rir_hint": "약 0~1회",
+    "rpe": 10
+  }
+]
