@@ -1,0 +1,27 @@
+.posture-score-card {
+  background: #141518;
+  color: #f4f3f1;
+  border: 1px solid #36373b;
+  border-radius: 18px;
+  padding: clamp(16px, 4vw, 28px);
+  margin-bottom: 12px;
+}
+.posture-score-header { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.posture-score-header h2, .posture-score-header p { margin: 0; }
+.posture-score-ring {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  width: 110px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #141518 59%, transparent 60%), conic-gradient(#e7c687 var(--score), #323338 0);
+}
+.posture-score-ring strong { color: #e7c687; font-size: 2rem; }
+.posture-score-ring span, .posture-score-row small, .posture-score-note { color: #bdbdc3; }
+.posture-score-row { margin-top: 16px; }
+.posture-score-row > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
+.posture-score-row strong { color: var(--metric-color); }
+.posture-score-track { height: 8px; border-radius: 8px; background: #303137; margin: 6px 0; }
+.posture-score-track i { display: block; height: 100%; border-radius: inherit; background: var(--metric-color); }
+.posture-score-note { margin: 18px 0 0; border-top: 1px solid #36373b; padding-top: 12px; }
