@@ -24,7 +24,8 @@ def test_기본_기준_저장(client):
     body = res.json()
     assert body["source"] == "preset"
     assert body["set_id"] is None
-    assert body["values"]["range_of_motion"] > 0
+    # 기본 기준은 논문 기반 깊이 범위만 있고 개인 중앙값이 없어서 표시용 값이 비어 있다
+    assert body["values"] == {}
     assert client.get("/api/baseline", headers=headers).json()["source"] == "preset"
 
 

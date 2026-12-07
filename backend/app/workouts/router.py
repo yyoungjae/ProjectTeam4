@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 
 from app.core.deps import CurrentUser, DbSession
 from app.workouts import service
@@ -62,6 +62,7 @@ def get_set(set_id: int, user: CurrentUser, db: DbSession):
 )
 def upload_set(
     session_id: int,
+    request: Request,
     user: CurrentUser,
     db: DbSession,
     background_tasks: BackgroundTasks,
@@ -69,7 +70,8 @@ def upload_set(
     target_reps: Annotated[int, Form(ge=1, le=100)],
     rpe: Annotated[int, Form(ge=1, le=10)],
 ):
-    workout_set = service.create_set(db, user, session_id, video, target_reps, rpe)
+    started_at = getattr(request.state, "started_at", None)  # 업로드 시작 시각 (미들웨어)
+    workout_set = service.create_set(db, user, session_id, video, target_reps, rpe, started_at)
     background_tasks.add_task(service.process_set, workout_set.id)  # 응답을 보낸 뒤에 실행됨
     return workout_set
 

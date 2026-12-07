@@ -12,6 +12,7 @@ from app.baseline.router import router as baseline_router
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.core.errors import register_exception_handlers
+from app.core.request_time import RequestStartedAtMiddleware
 from app.users import models as user_models  # noqa: F401  (테이블 등록용 import)
 from app.users.router import router as users_router
 from app.workouts import models as workout_models  # noqa: F401  (테이블 등록용 import)
@@ -35,6 +36,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RequestStartedAtMiddleware)  # 마지막에 추가 = 가장 먼저 실행
 
 register_exception_handlers(app)
 

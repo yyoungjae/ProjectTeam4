@@ -90,8 +90,12 @@ def create_set(
     video: UploadFile,
     target_reps: int,
     rpe: int,
+    started_at: datetime | None = None,
 ) -> WorkoutSet:
-    """영상을 저장하고 세트를 PENDING 으로 만든다. 분석은 router 가 백그라운드로 따로 돌린다."""
+    """영상을 저장하고 세트를 PENDING 으로 만든다. 분석은 router 가 백그라운드로 따로 돌린다.
+
+    started_at: 업로드가 시작된 시각. 있으면 세트의 created_at 으로 쓴다 (휴식은 이때부터 센다).
+    """
     session = _get_my_session(db, user, session_id)
     if session.end_time is not None:
         raise AppError(ErrorCode.SESSION_ALREADY_ENDED)
@@ -105,10 +109,19 @@ def create_set(
             target_reps=target_reps,
             rpe=rpe,
         )
+        if started_at is not None:
+            workout_set.created_at = started_at
         return workout_repository.save_set(db, workout_set)
     except Exception:
         storage.delete_video(video_path)  # DB 저장이 실패하면 영상도 지운다
         raise
+
+
+def _seconds_since(started_at: datetime) -> float:
+    """업로드 시작 시각부터 지금까지 지난 초. SQLite 는 시간대를 버리므로 UTC 로 본다."""
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
+    return max(0.0, (datetime.now(timezone.utc) - started_at).total_seconds())
 
 
 def process_set(set_id: int) -> None:
@@ -148,6 +161,7 @@ def process_set(set_id: int) -> None:
                 profile,
                 previous_sets,
                 workout_set.rpe,
+                elapsed_before_analysis_sec=_seconds_since(workout_set.created_at),
             )
             report = rec.pop("personalization_report")
 
