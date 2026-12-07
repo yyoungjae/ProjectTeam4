@@ -5,12 +5,14 @@ TestClient 는 응답을 돌려주기 전에 백그라운드 작업(분석)까�
 """
 
 import os
+import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.workouts import service
+from app.workouts import service, storage
 from app.workouts.models import WorkoutSet
 from tests.test_sets import _auth, _auth_other, start
 
@@ -288,3 +290,72 @@ def test_내_기준이_있으면_그_기준을_개인화_함수에_넘긴다(cli
     ]
     assert report["baseline_profile"] == "user_profile"
     assert report["baseline"]["baseline_reps"] == 10  # 첫 세트 10렙으로 만든 기준
+
+
+# ---------- 남은 휴식 시간 ----------
+
+
+def uploaded_seconds_ago(set_id: int, seconds: int) -> int:
+    """업로드 시각을 seconds 초 전으로 옮기고, 그 세트의 추천 휴식(초)을 돌려준다."""
+    with SessionLocal() as db:
+        workout_set = db.get(WorkoutSet, set_id)
+        workout_set.created_at = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+        db.commit()
+        return workout_set.rest_sec
+
+
+def test_남은_휴식은_추천_휴식에서_업로드_후_지난_시간을_뺀다(client):
+    headers = _auth(client)
+    set_id = upload(client, headers, start(client, headers)).json()["id"]
+
+    rest_sec = uploaded_seconds_ago(set_id, 30)  # 분석 등으로 30초가 지났다고 치면
+    detail = client.get(f"/api/sets/{set_id}", headers=headers).json()
+
+    assert abs(detail["rest_remaining_sec"] - (rest_sec - 30)) <= 1
+
+
+def test_휴식_시간이_이미_지났으면_남은_휴식은_0(client):
+    headers = _auth(client)
+    set_id = upload(client, headers, start(client, headers)).json()["id"]
+
+    uploaded_seconds_ago(set_id, db_set(set_id).rest_sec + 30)  # 추천 휴식보다 30초 더 지났다
+    detail = client.get(f"/api/sets/{set_id}", headers=headers).json()
+
+    assert detail["rest_remaining_sec"] == 0
+
+
+def test_휴식은_업로드가_끝난_때가_아니라_요청이_들어온_때부터_센다(client, monkeypatch):
+    headers = _auth(client)
+    session_id = start(client, headers)
+
+    real_save = storage.save_video
+
+    def slow_save(*args, **kwargs):  # 요청이 들어온 뒤 영상 저장까지 1초 걸린다고 치면
+        time.sleep(1)
+        return real_save(*args, **kwargs)
+
+    monkeypatch.setattr(storage, "save_video", slow_save)
+
+    before = datetime.now(timezone.utc)
+    set_id = upload(client, headers, session_id).json()["id"]
+
+    created_at = db_set(set_id).created_at.replace(tzinfo=timezone.utc)
+    assert (created_at - before).total_seconds() < 0.5  # 저장이 끝난 시각(1초 뒤)이 아니다
+
+
+def test_업로드부터_지난_시간을_개인화_함수에_넘긴다(client, monkeypatch):
+    headers = _auth(client)
+    session_id = start(client, headers)
+
+    real_save = storage.save_video
+
+    def slow_save(*args, **kwargs):  # 업로드·저장에 1초 걸렸다고 치면
+        time.sleep(1)
+        return real_save(*args, **kwargs)
+
+    monkeypatch.setattr(storage, "save_video", slow_save)
+    set_id = upload(client, headers, session_id).json()["id"]
+
+    timing = db_set(set_id).result["personalization_report"]["rest_timing"]
+    assert timing["elapsed_before_analysis_sec"] >= 1  # 업로드 시작부터 센 시간
+    assert timing["elapsed_basis"] == "caller_elapsed_plus_analyze_set_runtime"

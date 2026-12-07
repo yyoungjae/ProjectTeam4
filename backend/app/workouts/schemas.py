@@ -1,8 +1,8 @@
 """운동/세트 요청·응답 모양."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 
 class SessionResponse(BaseModel):
@@ -73,6 +73,21 @@ class SetDetailResponse(BaseModel):
     result: dict | None
     created_at: datetime
     analyzed_at: datetime | None
+
+    @computed_field
+    @property
+    def rest_remaining_sec(self) -> int | None:
+        """남은 휴식 시간(초) = 추천 휴식 - 업로드 후 지난 시간. 응답을 만드는 순간 기준.
+
+        분석하는 동안에도 이미 쉬고 있었으니 그만큼 뺀다. 다 지났으면 0 (바로 다음 세트).
+        """
+        if self.rest_sec is None:
+            return None
+        uploaded_at = self.created_at
+        if uploaded_at.tzinfo is None:  # SQLite 는 시간대를 버리고 돌려준다 (저장은 UTC)
+            uploaded_at = uploaded_at.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - uploaded_at).total_seconds()
+        return max(0, round(self.rest_sec - elapsed))
 
 
 class SetUploadResponse(BaseModel):
