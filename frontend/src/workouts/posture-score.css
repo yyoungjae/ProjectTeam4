@@ -52,6 +52,8 @@
     conic-gradient(var(--blue) 0 var(--posture-score-fill), var(--blue-tint) var(--posture-score-fill) 100%);
 }
 
+.posture-score-ring strong small { font-size: .62em; }
+
 .posture-score-ring strong {
   color: var(--blue);
   font-size: 1.875rem;

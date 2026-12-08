@@ -19,6 +19,7 @@ import { getSessionId, getSetId, getSets, isFailed, isReady, isSessionEnded, sta
 import './App.css'
 
 const tokenKey = 'formfit-access-token'
+const calibrationSessionKey = 'formfit-calibration-session'
 const noSquatRepsMessage = '완료된 스쿼트 동작을 찾지 못했어요. 선 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.'
 const analysisErrorMessages = {
   VIDEO_UNREADABLE: '영상을 읽을 수 없어요. 재생되는 영상으로 다시 올려 주세요.',
@@ -84,6 +85,7 @@ function App() {
 
   function logout() {
     sessionStorage.removeItem(tokenKey)
+    sessionStorage.removeItem(calibrationSessionKey)
     setToken(null)
     setDemoApi(null)
     setCredentials({ nickname: '', email: '', password: '' })
@@ -233,6 +235,9 @@ function App() {
           }
           if (controller.signal.aborted) return
           setBaseline(savedBaseline)
+          if (calibrating && String(savedBaseline?.set_id) === String(setId)) {
+            sessionStorage.removeItem(calibrationSessionKey)
+          }
           setResult(normalizeSetResult({
             ...response,
             result: analysis,
@@ -322,6 +327,7 @@ function App() {
   function choosePresetBaseline() {
     perform(async () => {
       await api.usePresetBaseline()
+      sessionStorage.removeItem(calibrationSessionKey)
       setCalibrating(false)
       go('home')
     }, '기본 기준을 저장하지 못했어요.')
@@ -345,6 +351,7 @@ function App() {
       const id = getSessionId(active)
       if (id == null || isSessionEnded(active)) {
         await createWorkoutSession()
+        setCalibrating(false)
         setResult(null)
         enterSet(1)
         return
@@ -355,6 +362,15 @@ function App() {
       const latest = sets.at(-1)
       setActive({ ...active, ...details, session_id: id })
       setResult(null)
+      const calibrationSession = sessionStorage.getItem(calibrationSessionKey) === String(id)
+      const latestIsBaseline = baseline?.set_id != null && String(getSetId(latest)) === String(baseline.set_id)
+      if (latestIsBaseline) {
+        sessionStorage.removeItem(calibrationSessionKey)
+        setCalibrating(false)
+        enterSet((latest.set_no ?? latest.set_number ?? sets.length) + 1)
+        return
+      }
+      setCalibrating(calibrationSession)
       if (latest && getSetId(latest) != null && !isFailed(statusOf(latest))) {
         setSetNumber(latest.set_no ?? latest.set_number ?? sets.length)
         setSetId(getSetId(latest))
@@ -378,6 +394,7 @@ function App() {
   function analyzeSet(payload) {
     perform(async () => {
       const session = calibrating && getSessionId(active) == null ? await createWorkoutSession() : active
+      if (calibrating) sessionStorage.setItem(calibrationSessionKey, String(getSessionId(session)))
       const response = unwrap(await api.uploadSet(getSessionId(session), payload))
       const data = response?.set ?? response
       if (getSetId(data) == null) throw new Error('업로드 응답에 세트 ID가 없어요.')
@@ -461,7 +478,8 @@ function App() {
   const canAnalyzeVideo = demo || (Boolean(video) && readyVideo)
   const analyzeLabel = calibrating ? '기준 영상 분석하기' : '분석하기'
   const analyzingLabel = demo ? '준비 중…' : '업로드 중…'
-  const retryBaseline = result?.baseline_registration && Boolean(result.baseline_notice)
+  const savedBaseline = baseline?.set_id != null && String(baseline.set_id) === String(result?.set_id)
+  const baselineResult = savedBaseline || result?.baseline_registration
   const Wordmark = homeScreen ? 'h1' : 'p'
   const contentScreen = authScreen ? 'auth' : homeScreen ? 'home' : screen
 
@@ -630,13 +648,24 @@ function App() {
           }}>상태 다시 확인</button>
         </footer>
       )}
-      {screen === 'result' && (
+      {screen === 'result' && baselineResult && (
+        <footer className="action-bar">
+          {savedBaseline ? (
+            <button className="coach-button" type="button" disabled={pending} onClick={startWorkout}>운동 시작!</button>
+          ) : (
+            <button className="coach-button" type="button" disabled={pending || isSessionEnded(active)} onClick={() => {
+              setCalibrating(true)
+              enterSet((result?.set_number ?? setNumber) + 1)
+            }}>다시 촬영하기</button>
+          )}
+        </footer>
+      )}
+      {screen === 'result' && !baselineResult && (
         <footer className="action-bar action-bar--split">
           <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={endWorkout}>{pending ? '처리 중…' : '운동 종료'}</button>
           <button className="coach-button" type="button" disabled={pending || isSessionEnded(active)} onClick={() => {
-            if (retryBaseline) setCalibrating(true)
             enterSet((result?.set_number ?? setNumber) + 1)
-          }}>{retryBaseline ? '기준 영상 다시 선택' : '다음 세트'}</button>
+          }}>다음 세트</button>
         </footer>
       )}
       {screen === 'summary' && (

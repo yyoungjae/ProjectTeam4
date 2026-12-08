@@ -19,10 +19,11 @@ function setStatus({ uploadedAt }, now) {
 function describeSession(session) {
   const now = Date.now()
   const sets = session.sets.map((entry) => {
-    const { set_id, set_no, rep_count, change_score } = entry.result
-    return { set_id, set_no, rep_count, change_score, status: setStatus(entry, now) }
+    const { set_id, set_no, rep_count, change_score, personalization_report } = entry.result
+    return { set_id, set_no, rep_count, change_score, baseline_profile: personalization_report.baseline_profile, status: setStatus(entry, now) }
   })
   const completed = sets.filter((set) => set.status === 'completed')
+  const scored = completed.filter((set) => Number.isFinite(set.change_score))
   return {
     session_id: session.id,
     started_at: new Date(session.startedAt).toISOString(),
@@ -30,8 +31,8 @@ function describeSession(session) {
     duration_seconds: Math.floor(((session.endedAt ?? now) - session.startedAt) / 1000),
     set_count: completed.length,
     total_reps: completed.reduce((sum, set) => sum + set.rep_count, 0),
-    avg_change_score: completed.length
-      ? completed.reduce((sum, set) => sum + set.change_score, 0) / completed.length
+    avg_change_score: scored.length
+      ? scored.reduce((sum, set) => sum + set.change_score, 0) / scored.length
       : null,
     sets,
   }
@@ -72,9 +73,9 @@ export function createDemoApi() {
         set_number: index + 1,
         rpe,
         created_at: new Date(uploadedAt).toISOString(),
-        change_score: sampleChangeScores[index % sampleChangeScores.length],
+        change_score: baseline.source === 'preset' ? null : sampleChangeScores[index % sampleChangeScores.length],
         analysis: { basic_posture: samplePosture, depth_goal_deg, parallel_goal },
-        personalization_report: { ...report, baseline: reference },
+        personalization_report: { ...report, baseline: reference, baseline_profile: baseline.source === 'preset' ? 'default_profile' : 'user_profile' },
       },
     }
     session.sets.push(entry)

@@ -247,13 +247,12 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
     return (
       <>
         <header className="screen-header">
-          <p className="muted">기준 영상 등록</p>
           <h1>{isBaselineSet ? '내 기준 자세를 저장했어요' : '기준 자세를 저장하지 못했어요'}</h1>
         </header>
         {isBaselineSet ? (
           <section className="surface analysis-card">
             <h2>기준 영상에서 {numberLabel(result.rep_count ?? reps.length, '회')}를 확인했어요.</h2>
-            <p className="muted">다음 세트부터 이 영상의 동작을 기준으로 비교해요.</p>
+            <p className="muted">이 영상도 운동 기록에 포함돼요. 다음 세트부터 이 자세와 비교해요.</p>
           </section>
         ) : (
           <p className="notice notice--error" role="alert">
