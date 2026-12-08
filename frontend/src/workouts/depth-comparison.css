@@ -1,0 +1,46 @@
+.surface.depth-comparison {
+  color: #f1f4f9;
+  background: #14161a;
+  border: 1px solid #30343d;
+  border-radius: 16px;
+  padding: clamp(12px, 3vw, 24px);
+  display: grid;
+  gap: 12px;
+}
+.depth-comparison h2, .depth-comparison p, .depth-comparison dd { margin: 0; }
+.depth-stage-meta, .depth-angles > div { background: #20232a; border-radius: 8px; padding: 8px 12px; }
+.depth-stage-meta { display: flex; justify-content: space-between; gap: 12px; }
+.depth-stage-meta strong, .depth-progress strong, .depth-angles dd { color: #f0c173; }
+.depth-comparison .depth-stage { display: block; width: 100%; height: clamp(15rem, 56vw, 24rem); }
+.depth-stage line { stroke-linecap: round; }
+.depth-comparison-original { color: #c7cdd9; opacity: .32; }
+.depth-comparison-moving { --upper: #e7b964; --lower: #648ebc; color: var(--upper); }
+.depth-comparison-moving[data-upper-done='true'] { --upper: #6ed5a0; }
+.depth-comparison-moving[data-lower-done='true'] { --lower: #6ed5a0; }
+.depth-stage g line { stroke: currentColor; }
+.depth-stage .depth-person-head { fill: currentColor; }
+.depth-stage .depth-person-joint { fill: #14161a; stroke: #f1d5d8; stroke-width: 2px; }
+.depth-comparison-moving :is(.depth-person-thigh, .depth-person-shin, .depth-person-foot) { stroke: var(--lower); }
+.depth-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; color: #c4cad5; }
+.depth-progress { display: grid; justify-items: center; gap: 4px; }
+.depth-progress strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.depth-ticks { display: flex; align-items: end; justify-content: space-between; height: 34px; padding-inline: 7px; }
+.depth-ticks i { width: 2px; height: 15px; border-radius: 1px; background: #648ebc; transition: height 140ms ease-out; }
+.depth-ticks i[data-current='true'] { height: 32px; }
+.depth-ticks .is-upper { background: #e7b964; }
+@media (prefers-reduced-motion: reduce) {
+  .depth-ticks i { transition: none; }
+}
+.depth-ruler { position: relative; padding-block: 5px; }
+.depth-ruler input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.depth-ruler:has(input:focus-visible) { outline: 2px solid #89b9f0; outline-offset: 3px; border-radius: 4px; }
+.depth-angles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.depth-angles dt { color: #c4cad5; }
+.depth-angles dd { font-variant-numeric: tabular-nums; }
+.depth-comparison-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.depth-comparison-choices button {
+  color: inherit; background: #20232a; border: 1px solid #464e5d;
+  border-radius: 8px; min-height: 36px; padding: 4px 12px; font: inherit;
+}
+.depth-comparison-choices button[aria-pressed=true] { border-color: #89b9f0; color: #bdd9ff; }
+.depth-jump button { flex: 1; }

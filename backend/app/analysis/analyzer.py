@@ -13,3 +13,15 @@ def analyze(video_path: str) -> dict:
     from ml.video_analyzer import analyze as analyze_video  # 영상 분석 함수
 
     return analyze_video(video_path)
+
+
+def depth_comparison(analysis: dict) -> dict:
+    use_repo_root()
+    from ml.src.depth_correction import build_depth_correction
+
+    goal = analysis.get("depth_goal_deg")
+    return build_depth_correction(
+        analysis,
+        parallel_goal=analysis.get("parallel_goal") is True or goal is None,
+        depth_goal_deg=goal,
+    )

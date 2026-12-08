@@ -9,6 +9,7 @@ MIN_HIP_DROP = 0.05
 MIN_RETURN_FRACTION = 0.50
 MAX_ANKLE_TRAVEL = 0.15
 MAX_SIDE_VIEW_WIDTH = 0.20
+MAX_END_SIDE_VIEW_WIDTH = 0.22
 
 
 def is_squat_candidate(attempt, frames):
@@ -31,16 +32,18 @@ def is_squat_candidate(attempt, frames):
     if leg <= 0:
         return False
 
-    def looks_side_on(window):
+    def looks_side_on(window, max_width):
         widths = []
         for points in window:
             pairs = [(points.get(f"left_{joint}"), points.get(f"right_{joint}"))
                      for joint in ("hip", "shoulder")]
             if all(left is not None and right is not None for left, right in pairs):
                 widths.append(max(abs(left[0] - right[0]) for left, right in pairs))
-        return len(widths) >= 2 and median(widths) <= MAX_SIDE_VIEW_WIDTH * leg
+        return len(widths) >= 2 and median(widths) <= max_width * leg
 
-    if not all(looks_side_on(window) for window in (before, lowest, after)):
+    if not (looks_side_on(before, MAX_SIDE_VIEW_WIDTH)
+            and looks_side_on(lowest, MAX_SIDE_VIEW_WIDTH)
+            and looks_side_on(after, MAX_END_SIDE_VIEW_WIDTH)):
         return False
 
     def hip_height(window):

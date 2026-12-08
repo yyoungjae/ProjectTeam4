@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from fastapi import UploadFile
 from sqlalchemy.orm import Session
 
-from app.analysis.analyzer import analyze
+from app.analysis.analyzer import analyze, depth_comparison
 from app.baseline import repository as baseline_repository
 from app.core.database import SessionLocal
 from app.core.errors import AppError, ErrorCode
@@ -91,6 +91,9 @@ def create_set(
     target_reps: int,
     rpe: int,
     started_at: datetime | None = None,
+    *,
+    depth_goal_deg: int | None = None,
+    parallel_goal: bool = False,
 ) -> WorkoutSet:
     """영상을 저장하고 세트를 PENDING 으로 만든다. 분석은 router 가 백그라운드로 따로 돌린다.
 
@@ -111,6 +114,10 @@ def create_set(
         )
         if started_at is not None:
             workout_set.created_at = started_at
+        if parallel_goal or depth_goal_deg is None:
+            workout_set.analysis = {"parallel_goal": True}
+        else:
+            workout_set.analysis = {"depth_goal_deg": depth_goal_deg}
         return workout_repository.save_set(db, workout_set)
     except Exception:
         storage.delete_video(video_path)  # DB 저장이 실패하면 영상도 지운다
@@ -165,6 +172,12 @@ def process_set(set_id: int) -> None:
             )
             report = rec.pop("personalization_report")
 
+            goal = (workout_set.analysis or {}).get("depth_goal_deg")
+            if goal is None or (workout_set.analysis or {}).get("parallel_goal") is True:
+                analysis["parallel_goal"] = True
+            else:
+                analysis["depth_goal_deg"] = goal
+            analysis["depth_correction"] = depth_comparison(analysis)
             workout_set.analysis = analysis
             workout_set.result = {
                 "verdict": verdict,

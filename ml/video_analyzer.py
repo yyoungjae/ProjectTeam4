@@ -18,6 +18,7 @@ from .src.squat_detection import analyze_file
 from .src.torso_analysis import calculate_torso_frames
 from .src.basic_posture import evaluate_depth, measure_side_frames, measure_side_rep
 from .src.squat_candidate import is_squat_candidate
+from .src.bottom_skeleton import extract_bottom_skeletons
 
 
 _VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv"}
@@ -72,7 +73,8 @@ def analyze(video_path: str) -> dict:
         knee_frames, side, _ = calculate_knee_angles(landmarks_path)
         knee_frames.to_csv(knees_path, index=False)
         detection, attempts, _ = analyze_file(knees_path)
-        side_frames = measure_side_frames(pd.read_csv(landmarks_path), side)
+        landmarks = pd.read_csv(landmarks_path)
+        side_frames = measure_side_frames(landmarks, side)
         accepted_ids = [
             row["rep_id"] for row in attempts.to_dict("records")
             if row["outcome"] in {"COMPLETED", "SHALLOW"}
@@ -90,9 +92,12 @@ def analyze(video_path: str) -> dict:
 
         knees = detection.set_index("frame")["smoothed_angle"].to_dict()
         attempts_by_id = attempts.set_index("rep_id").to_dict("index")
+        timestamps = detection.set_index("frame")["timestamp_ms"].to_dict()
+        skeletons = extract_bottom_skeletons(attempts, landmarks, side)
         for assessment in assessments:
+            assessment['bottom_skeleton'] = skeletons[assessment['rep_id']]
             assessment["side_view"] = measure_side_rep(
-                attempts_by_id[assessment["rep_id"]], side_frames, knees
+                attempts_by_id[assessment["rep_id"]], side_frames, knees, timestamps
             )
 
         torso_frames, _ = calculate_torso_frames(landmarks_path)

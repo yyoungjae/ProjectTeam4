@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { numberLabel, utcTimestamp } from '../core/format.js'
 import { summarizeConsistency } from './consistency.js'
 import PostureReview from './PostureReview.jsx'
+import DepthComparison from './DepthComparison.jsx'
 import { depthGoalStatus, describeSideAngles } from './postureScore.js'
 import { baselineMedians, captureWarningMessage, compareWithBaseline, firstFeedback } from './report.js'
 
@@ -156,7 +157,21 @@ function PostureAngles({ reps, goalStatus }) {
         {readings.filter(([, value]) => Number.isFinite(value)).map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd>{numberLabel(value, '°', 1)}</dd></div>)}
       </dl>
-      {rep.side_view?.ascent_trunk_delta_deg >= 10 && <p className="muted">상승 초반에 상체가 앞으로 숙여졌어요 (시험 기준).</p>}
+      {Object.entries(rep.side_view?.trunk_stability?.events ?? {}).map(([phase, event]) => (
+        <p key={phase} className="muted">
+          {phase === 'bottom' ? '최저점 전후' : '상승 중'} 상체 흔들림 · 영상 {event.start_sec.toFixed(2)}–{event.end_sec.toFixed(2)}초
+        </p>
+      ))}
+      {rep.side_view?.trunk_stability?.status === 'unavailable' && <p className="muted">상체 안정성 · 판독 보류</p>}
+      {rep.side_view?.ascent_control?.status === 'review' && (
+        <p className="muted">
+          상승 시 상체 숙임 · 교정 후보 (시험 기준)
+          {Number.isFinite(rep.side_view.ascent_control.start_sec) &&
+            Number.isFinite(rep.side_view.ascent_control.end_sec) &&
+            ` · 영상 ${rep.side_view.ascent_control.start_sec.toFixed(2)}–${rep.side_view.ascent_control.end_sec.toFixed(2)}초`}
+        </p>
+      )}
+      {rep.side_view?.ascent_control?.status === 'unavailable' && <p className="muted">상승 제어 · 판독 보류</p>}
       {missing.length > 0 && <details className="angle-note">
         <summary>측정되지 않은 항목 {missing.length}개</summary>
         <p>{missing.map(([label]) => label).join(' · ')}</p>
@@ -330,6 +345,8 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
       ) : (
         <h1 className="result-rep-count">{numberLabel(result.rep_count ?? (reps.length || null), '회')}</h1>
       )}
+
+      <DepthComparison key={result.set_id} comparison={result.analysis?.depth_correction} />
 
       <section className="surface analysis-card result-feedback">
         <ResultHeading icon="feedback">이번 세트의 피드백</ResultHeading>

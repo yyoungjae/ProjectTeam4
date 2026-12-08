@@ -1,13 +1,17 @@
 export function automaticSideScores(repetitions) {
-  const rules = [
-    ['몸통 기울기', 'trunk_lean_deg', (value) => Math.abs(value) <= 45, '수직 대비 45° 이내'],
+  const leans = repetitions.map((rep) => rep.side_view?.trunk_lean_deg).filter(Number.isFinite)
+  const stability = repetitions.map((rep) => rep.side_view?.trunk_stability?.status)
+    .filter((status) => status === 'review' || status === 'not_observed')
+  const rate = (passed, measured) => measured ? 100 * passed / measured : null
+  const components = [
+    { label: '최저점 몸통 기울기', score: rate(leans.filter((value) => Math.abs(value) <= 45).length, leans.length),
+      note: `수직 대비 45° 이내 · 측정 ${leans.length}/${repetitions.length}회` },
+    { label: '상체 안정성 (시험 기준)', score: rate(stability.filter((status) => status === 'not_observed').length, stability.length),
+      note: `교정 후보 ${stability.filter((status) => status === 'review').length}회 · 판독 ${stability.length}/${repetitions.length}회` },
   ]
-  return rules.map(([label, key, passes, threshold]) => {
-    const values = repetitions.map((rep) => rep.side_view?.[key]).filter(Number.isFinite)
-    const passed = values.filter(passes).length
-    return { label, score: values.length ? Math.round(100 * passed / values.length) : null,
-      note: `${threshold} · 측정 ${values.length}/${repetitions.length}회` }
-  })
+  return [{ label: '상체 자세', color: '#e7b964', score: summarizeScores(components), components,
+    partial: components.some(({ score }) => score === null),
+    note: '측정 가능한 상체 세부 항목을 같은 비중으로 반영해요.' }]
 }
 
 export function summarizeScores(items) {
