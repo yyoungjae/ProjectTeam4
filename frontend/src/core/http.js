@@ -19,7 +19,7 @@ export class ApiError extends Error {
   }
 }
 
-function normalizeBaseUrl(baseUrl) {
+export function normalizeBaseUrl(baseUrl) {
   const base = (baseUrl || '/api').trim().replace(/\/+$/, '')
   if (/^https?:\/\/[^/]+$/i.test(base)) return base + '/api'
   return base || '/api'

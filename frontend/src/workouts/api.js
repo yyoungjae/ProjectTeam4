@@ -1,5 +1,5 @@
-import { ApiError } from '../core/http.js'
-import { effortLabels, MAX_TARGET_REPS, VIDEO_EXTENSIONS, VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from './constants.js'
+import { ApiError, normalizeBaseUrl } from '../core/http.js'
+import { DEFAULT_TARGET_REPS, MAX_RPE, MAX_TARGET_REPS, VIDEO_EXTENSIONS, VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from './constants.js'
 
 function pathId(id) {
   if (id === null || id === undefined || String(id).trim() === '') {
@@ -23,11 +23,11 @@ export function validateVideo(video) {
   }
 }
 
-function createSetFormData({ video, rpe, target_reps } = {}) {
+function createSetFormData({ video, rpe, target_reps = DEFAULT_TARGET_REPS, depth_goal_deg, parallel_goal } = {}) {
   validateVideo(video)
   const numericRpe = Number(rpe)
-  if (!Number.isInteger(numericRpe) || numericRpe < 1 || numericRpe > effortLabels.length) {
-    throw new ApiError(`체감 피로도는 1~${effortLabels.length}점 중에서 선택해 주세요.`, { status: 400, code: 'INVALID_RPE' })
+  if (!Number.isInteger(numericRpe) || numericRpe < 1 || numericRpe > MAX_RPE) {
+    throw new ApiError('체감 피로도를 다시 선택해 주세요.', { status: 400, code: 'INVALID_RPE' })
   }
   const targetReps = Number(target_reps)
   if (!Number.isInteger(targetReps) || targetReps < 1 || targetReps > MAX_TARGET_REPS) {
@@ -39,7 +39,25 @@ function createSetFormData({ video, rpe, target_reps } = {}) {
   formData.append('rpe', String(numericRpe))
 
   formData.append('target_reps', String(targetReps))
+  if (depth_goal_deg != null) formData.append('depth_goal_deg', String(depth_goal_deg))
+  if (parallel_goal) formData.append('parallel_goal', 'true')
   return formData
+}
+
+export async function supportsDepthGoal(signal, baseUrl = import.meta.env?.VITE_API_BASE_URL) {
+  const schemaUrl = normalizeBaseUrl(baseUrl).replace(/\/api$/, '') + '/openapi.json'
+  try {
+    const response = await fetch(schemaUrl, { signal })
+    if (!response.ok) return false
+    const schema = await response.json()
+    const body = schema.paths?.['/api/sessions/{session_id}/sets']?.post?.requestBody
+      ?.content?.['multipart/form-data']?.schema
+    const refName = body?.$ref?.split('/').at(-1)
+    const properties = body?.properties ?? schema.components?.schemas?.[refName]?.properties
+    return Boolean(properties?.depth_goal_deg && properties?.parallel_goal)
+  } catch {
+    return false
+  }
 }
 
 export function createWorkoutApi(request) {

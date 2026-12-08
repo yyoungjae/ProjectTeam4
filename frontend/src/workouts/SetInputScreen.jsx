@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { effortLabels, MAX_TARGET_REPS, VIDEO_EXTENSIONS, VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from './constants.js'
+import { effortLevels, VIDEO_EXTENSIONS, VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from './constants.js'
 
 export default function SetInputScreen({
   pending,
@@ -14,18 +14,17 @@ export default function SetInputScreen({
   videoState,
   setVideoState,
   videoError,
-  demo,
-  handleSampleAnalyze,
-  target,
-  setTarget,
-  rpe,
-  setRpe,
+  depthGoal,
+  setDepthGoal,
+  depthGoalAvailable,
+  effort,
+  setEffort,
 }) {
   const cameraInput = useRef(null)
 
   return (
     <>
-      <header className="screen-header screen-header--back">
+      <header className="screen-header screen-header--back set-input-header">
         <button className="back-button" type="button" aria-label="이전 화면" disabled={pending}
           onClick={onBack}>‹</button>
         <h1>{calibrating ? '나만의 기준 정하기' : `${setNumber}세트`}</h1>
@@ -60,36 +59,36 @@ export default function SetInputScreen({
           )}
           {videoState === 'server-check' && <p className="preview-message" role="status">브라우저에서 미리 볼 수 없어요. 파일은 선택되어 있습니다.</p>}
           {videoError && <p className="notice notice--error" role="alert">{videoError}</p>}
-          {demo && !calibrating && (
-            <div className="preview-message">
-              <button className="text-button" type="button" disabled={pending} onClick={handleSampleAnalyze}>
-                영상 없이 시연
-              </button>
-            </div>
-          )}
         </div>
-        <section className="surface target-row">
-          <div><h2>목표 횟수</h2><p className="muted">이번 세트에서 하려는 횟수</p></div>
-          <div className="stepper">
-            <button type="button" aria-label="목표 횟수 줄이기" disabled={pending || target <= 1} onClick={() => setTarget(target - 1)}>−</button>
-            <output aria-label="목표 횟수">{target}</output>
-            <button type="button" aria-label="목표 횟수 늘리기" disabled={pending || target >= MAX_TARGET_REPS} onClick={() => setTarget(target + 1)}>+</button>
-          </div>
-        </section>
-        <fieldset className="surface fatigue-card" disabled={pending}>
-          <legend className="sr-only">체감 피로도</legend>
-          <h2>방금 세트, 얼마나 힘들었나요?</h2>
-          <p className="muted">휴식 시간 추천에 사용하는 값이에요.</p>
-          <div className="fatigue-scale">
-            {effortLabels.map((label, index) => (
-              <label key={label}>
-                <input type="radio" name="rpe" value={index + 1} checked={rpe === index + 1}
-                  onChange={() => setRpe(index + 1)} />
-                <span><strong>{index + 1}</strong><small>{label}</small></span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {!calibrating && depthGoalAvailable && (
+          <section className="surface depth-goal">
+            <label htmlFor="depth-goal">깊이 목표</label>
+            <select id="depth-goal" aria-describedby="depth-goal-help" value={depthGoal} disabled={pending}
+              onChange={(event) => setDepthGoal(event.target.value)}>
+              <option value="70">70° 이상</option>
+              <option value="90">90° 이상</option>
+              <option value="110">110° 이상</option>
+              <option value="parallel">허벅지 수평 또는 그 아래</option>
+            </select>
+            <p id="depth-goal-help" className="muted">무릎 굴곡이나 측면 영상의 허벅지 수평을 목표로 선택할 수 있어요.</p>
+          </section>
+        )}
+        {!calibrating && (
+          <fieldset className="surface fatigue-card" disabled={pending}>
+            <legend className="sr-only">체감 피로도</legend>
+            <h2>방금 세트, 얼마나 힘들었나요?</h2>
+            <p className="muted">휴식 시간 추천에 사용하는 값이에요.</p>
+            <div className="fatigue-scale">
+              {effortLevels.map(({ label }, index) => (
+                <label key={label}>
+                  <input type="radio" name="effort" value={index + 1} checked={effort === index + 1}
+                    onChange={() => setEffort(index + 1)} />
+                  <span><strong>{index + 1}</strong><small>{label}</small></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </form>
     </>
   )

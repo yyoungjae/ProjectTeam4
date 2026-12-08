@@ -8,6 +8,11 @@ export function timeLabel(value) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+export function utcTimestamp(value) {
+  // SQLite can omit the timezone from UTC timestamps sent by the backend.
+  return value && !/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value + 'Z' : value
+}
+
 export function dateLabel(value) {
   const date = value ? new Date(value) : null
   return date && !Number.isNaN(date.getTime())

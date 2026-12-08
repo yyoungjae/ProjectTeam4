@@ -4,6 +4,7 @@ import { createDemoApi } from './demoApi.js'
 import { fromField, listFrom, unwrap } from './core/response.js'
 import AuthScreen from './auth/AuthScreen.jsx'
 import BaselineSetupScreen from './auth/BaselineSetupScreen.jsx'
+import formFitLogo from './auth/FormFit.svg'
 import HomeScreen from './workouts/HomeScreen.jsx'
 import SetInputScreen from './workouts/SetInputScreen.jsx'
 import AnalysisScreen from './workouts/AnalysisScreen.jsx'
@@ -11,8 +12,8 @@ import SetResultScreen from './workouts/SetResultScreen.jsx'
 import WorkoutSummaryScreen from './workouts/WorkoutSummaryScreen.jsx'
 import WorkoutHistoryScreen from './workouts/WorkoutHistoryScreen.jsx'
 import ProfileScreen from './users/ProfileScreen.jsx'
-import { validateVideo } from './workouts/api.js'
-import { MAX_TARGET_REPS, stages } from './workouts/constants.js'
+import { supportsDepthGoal, validateVideo } from './workouts/api.js'
+import { DEFAULT_RPE, effortLevels } from './workouts/constants.js'
 import { normalizeSetResult } from './workouts/result.js'
 import { getSessionId, getSetId, getSets, isFailed, isReady, isSessionEnded, statusOf } from './workouts/session.js'
 import './App.css'
@@ -35,11 +36,9 @@ const tabs = [
 ]
 
 function App() {
-  const [auth, setAuth] = useState(() => {
-    const token = sessionStorage.getItem(tokenKey)
-    return token ? { token, demo: false } : null
-  })
-  const [screen, setScreen] = useState(auth ? 'home' : 'login')
+  const [token, setToken] = useState(() => sessionStorage.getItem(tokenKey))
+  const [screen, setScreen] = useState(token ? 'home' : 'login')
+  const [demoApi, setDemoApi] = useState(null)
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -58,8 +57,9 @@ function App() {
   const [previewUrl, setPreviewUrl] = useState('')
   const [videoState, setVideoState] = useState('empty')
   const [videoError, setVideoError] = useState('')
-  const [target, setTarget] = useState(15)
-  const [rpe, setRpe] = useState(null)
+  const [depthGoal, setDepthGoal] = useState('parallel')
+  const [depthGoalAvailable, setDepthGoalAvailable] = useState(false)
+  const [effort, setEffort] = useState(null)
   const [setNumber, setSetNumber] = useState(1)
   const [setId, setSetId] = useState(null)
   const [analysisStep, setAnalysisStep] = useState(0)
@@ -70,7 +70,8 @@ function App() {
   const [summaryBack, setSummaryBack] = useState('home')
   const main = useRef(null)
   const fileInput = useRef(null)
-  const api = useMemo(() => auth?.demo ? createDemoApi() : createApi({ token: auth?.token }), [auth])
+  const api = useMemo(() => demoApi ?? createApi({ token }), [demoApi, token])
+  const demo = demoApi !== null
 
   function go(next) {
     setActionError('')
@@ -83,13 +84,15 @@ function App() {
 
   function logout() {
     sessionStorage.removeItem(tokenKey)
-    setAuth(null)
+    setToken(null)
+    setDemoApi(null)
     setCredentials({ nickname: '', email: '', password: '' })
     setActive(null)
     setHistory([])
     setProfile(null)
     setBaseline(null)
     setCalibrating(false)
+    setDepthGoalAvailable(false)
     setSummary(null)
     setResult(null)
     setSetId(null)
@@ -98,10 +101,26 @@ function App() {
     go('login')
   }
 
+  function enterDemo() {
+    setDemoApi(createDemoApi())
+    setDepthGoal('parallel')
+    setDepthGoalAvailable(true)
+    go('home')
+  }
+
   useEffect(() => {
     if (screen !== 'login' && screen !== 'signup') main.current?.focus()
     window.scrollTo(0, 0)
   }, [screen])
+
+  useEffect(() => {
+    if (!token) return
+    const controller = new AbortController()
+    supportsDepthGoal(controller.signal).then((available) => {
+      if (!controller.signal.aborted) setDepthGoalAvailable(available)
+    })
+    return () => controller.abort()
+  }, [token])
 
   async function perform(callback, fallback) {
     if (pending) return
@@ -110,7 +129,7 @@ function App() {
     try {
       await callback()
     } catch (error) {
-      if (auth && !auth.demo && error.status === 401) {
+      if (token && error.status === 401) {
         logout()
         setActionError('로그인 세션이 만료됐어요. 다시 로그인해 주세요.')
       } else {
@@ -122,7 +141,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!auth || !['home', 'history', 'profile'].includes(screen)) return
+    if ((!token && !demo) || !['home', 'history', 'profile'].includes(screen)) return
 
     const controller = new AbortController()
     const { signal } = controller
@@ -145,7 +164,7 @@ function App() {
       }
       const replies = await Promise.allSettled(requests[screen]())
       if (signal.aborted) return
-      if (!auth.demo && replies.some((item) => item.status === 'rejected' && item.reason.status === 401)) {
+      if (replies.some((item) => item.status === 'rejected' && item.reason.status === 401)) {
         logout()
         setActionError('로그인 세션이 만료됐어요. 다시 로그인해 주세요.')
         return
@@ -169,7 +188,7 @@ function App() {
 
     loadPage()
     return () => controller.abort()
-  }, [api, auth, screen, reload])
+  }, [api, demo, token, screen, reload])
 
   useEffect(() => {
     if (previewUrl) return () => URL.revokeObjectURL(previewUrl)
@@ -198,6 +217,7 @@ function App() {
 
         if (isReady(status)) {
           const response = unwrap(await api.setResult(setId, controller.signal))
+          const resultReceivedAt = Date.now()
           if (controller.signal.aborted) return
           const analysis = fromField(response, 'result')
           if (!analysis || typeof analysis !== 'object' || Array.isArray(analysis)) throw new Error('서버에서 분석 결과를 받지 못했어요.')
@@ -208,7 +228,7 @@ function App() {
               savedBaseline = unwrap(await api.createBaseline({ set_id: setId }, controller.signal))
             } catch (error) {
               if (error.code !== 'BASELINE_SET_REQUIRED') throw error
-              baselineNotice = error.message
+              baselineNotice = '기준으로 쓸 동작을 영상에서 충분히 찾지 못했어요. 몸 전체가 보이도록 옆에서 다시 찍어 주세요.'
             }
           }
           if (controller.signal.aborted) return
@@ -216,22 +236,22 @@ function App() {
           setResult(normalizeSetResult({
             ...response,
             result: analysis,
+            baseline_registration: calibrating,
             baseline_notice: baselineNotice,
             set_id: getSetId(analysis) ?? getSetId(response) ?? setId,
             set_number: response?.set_no ?? response?.set_number ?? analysis.set_no ?? analysis.set_number ?? setNumber,
-          }))
+          }, resultReceivedAt))
           if (calibrating) setCalibrating(false)
           setScreen('result')
           return
         }
 
-        const stage = Number.isInteger(data?.stage) ? Math.max(0, Math.min(stages.length - 1, data.stage)) : 1
-        setAnalysisStep(status === 'queued' || status === 'pending' ? 0 : stage)
-        timer = window.setTimeout(poll, auth?.demo ? 850 : 2000)
+        setAnalysisStep(status === 'queued' || status === 'pending' ? 0 : 1)
+        timer = window.setTimeout(poll, demo ? 600 : 2000)
       } catch (error) {
         if (controller.signal.aborted) return
         window.clearTimeout(timeout)
-        if (!auth?.demo && error.status === 401) {
+        if (error.status === 401) {
           logout()
           setActionError('로그인 세션이 만료됐어요. 다시 로그인해 주세요.')
           return
@@ -246,18 +266,18 @@ function App() {
       window.clearTimeout(timer)
       window.clearTimeout(timeout)
     }
-  }, [api, auth, calibrating, pollRetry, screen, setId, setNumber])
+  }, [api, calibrating, demo, pollRetry, screen, setId, setNumber])
 
   function clearSetInputs() {
     setVideo(null)
     setPreviewUrl('')
     setVideoState('empty')
     setVideoError('')
-    setRpe(null)
+    setEffort(null)
     if (fileInput.current) fileInput.current.value = ''
   }
 
-  function enterInput(number) {
+  function enterSet(number) {
     clearSetInputs()
     setSetNumber(number)
     go('input')
@@ -293,17 +313,10 @@ function App() {
       if (!data?.access_token) data = unwrap(await api.login(login))
       if (!data?.access_token) throw new Error('로그인 응답에 access_token이 없어요.')
       sessionStorage.setItem(tokenKey, data.access_token)
-      setAuth({ token: data.access_token, demo: false })
+      setToken(data.access_token)
       setCredentials({ nickname: '', email: '', password: '' })
       go(screen === 'signup' ? 'baseline-setup' : 'home')
     }, screen === 'signup' ? '회원가입에 실패했어요.' : '로그인에 실패했어요.')
-  }
-
-  function startDemo() {
-    sessionStorage.removeItem(tokenKey)
-    setCredentials({ nickname: '', email: '', password: '' })
-    setAuth({ token: '', demo: true })
-    go(screen === 'signup' ? 'baseline-setup' : 'home')
   }
 
   function choosePresetBaseline() {
@@ -316,8 +329,7 @@ function App() {
 
   function chooseVideoBaseline() {
     setCalibrating(true)
-    setTarget(15)
-    enterInput(1)
+    enterSet(1)
   }
 
   async function createWorkoutSession() {
@@ -330,42 +342,37 @@ function App() {
 
   function startWorkout() {
     perform(async () => {
-      if (active && getSessionId(active) != null) {
-        const id = getSessionId(active)
-        const response = unwrap(await api.session(id))
-        const details = response?.session ?? response ?? active
-        const sets = getSets(details)
-        const latest = sets.at(-1)
-        setActive({ ...active, ...details, session_id: id })
+      const id = getSessionId(active)
+      if (id == null || isSessionEnded(active)) {
+        await createWorkoutSession()
         setResult(null)
-        if (latest && getSetId(latest) != null && !isFailed(statusOf(latest))) {
-          if (Number.isInteger(latest.target_reps)) setTarget(latest.target_reps)
-          setSetNumber(latest.set_no ?? latest.set_number ?? sets.length)
-          setSetId(getSetId(latest))
-          setAnalysisStep(0)
-          go('analyzing')
-        } else {
-          enterInput((latest?.set_no ?? latest?.set_number ?? sets.length) + 1)
-        }
+        enterSet(1)
         return
       }
-
-      await createWorkoutSession()
-      setTarget(15)
+      const response = unwrap(await api.session(id))
+      const details = response?.session ?? response ?? active
+      const sets = getSets(details)
+      const latest = sets.at(-1)
+      setActive({ ...active, ...details, session_id: id })
       setResult(null)
-      enterInput(1)
+      if (latest && getSetId(latest) != null && !isFailed(statusOf(latest))) {
+        setSetNumber(latest.set_no ?? latest.set_number ?? sets.length)
+        setSetId(getSetId(latest))
+        setAnalysisStep(0)
+        go('analyzing')
+      } else {
+        enterSet((latest?.set_no ?? latest?.set_number ?? sets.length) + 1)
+      }
     }, '운동을 시작하지 못했어요.')
   }
 
   function handleAnalyze(event) {
     event.preventDefault()
-    if (!video || rpe === null || !['ready', 'server-check'].includes(videoState)) return
-    analyzeSet({ video, rpe, target_reps: target })
-  }
-
-  function handleSampleAnalyze() {
-    if (!auth?.demo) return
-    analyzeSet({ use_sample: true, rpe: rpe ?? 3, target_reps: target })
+    const rpe = calibrating ? DEFAULT_RPE : effortLevels[effort - 1]?.rpe
+    if (rpe == null || !canAnalyzeVideo) return
+    const goal = depthGoalAvailable && !calibrating ? depthGoal : ''
+    analyzeSet({ video, rpe, parallel_goal: goal === 'parallel',
+      depth_goal_deg: goal && goal !== 'parallel' ? Number(goal) : undefined })
   }
 
   function analyzeSet(payload) {
@@ -428,7 +435,7 @@ function App() {
 
   function deleteAccount() {
     perform(async () => {
-      if (!auth.demo) await api.deleteMe()
+      await api.deleteMe()
       logout()
     }, '회원 탈퇴를 완료하지 못했어요.')
   }
@@ -448,13 +455,19 @@ function App() {
   }
 
   const authScreen = screen === 'login' || screen === 'signup'
+  const homeScreen = screen === 'home'
   const tabScreen = tabs.some(([key]) => key === screen)
   const readyVideo = ['ready', 'server-check'].includes(videoState)
-  const Wordmark = screen === 'home' ? 'h1' : 'p'
+  const canAnalyzeVideo = demo || (Boolean(video) && readyVideo)
+  const analyzeLabel = calibrating ? '기준 영상 분석하기' : '분석하기'
+  const analyzingLabel = demo ? '준비 중…' : '업로드 중…'
+  const retryBaseline = result?.baseline_registration && Boolean(result.baseline_notice)
+  const Wordmark = homeScreen ? 'h1' : 'p'
+  const contentScreen = authScreen ? 'auth' : homeScreen ? 'home' : screen
 
   return (
     <div className="coach-app">
-      <main key={screen} data-screen={screen} className={`coach-content coach-content--${authScreen ? 'auth' : screen}`} ref={main} tabIndex={-1}>
+      <main key={screen} data-screen={screen} className={`coach-content coach-content--${contentScreen}`} ref={main} tabIndex={-1}>
         {authScreen && (
           <AuthScreen
             screen={screen}
@@ -464,13 +477,15 @@ function App() {
             actionError={actionError}
             pending={pending}
             go={go}
-            startDemo={startDemo}
+            showDemo={enterDemo}
           />
         )}
 
         {!authScreen && (
           <>
-            <Wordmark className="app-topline">FormFit</Wordmark>
+            <Wordmark className="app-topline">
+              <img className="app-wordmark" src={formFitLogo} alt="FormFit" />
+            </Wordmark>
             {actionError && <p className="notice notice--error" role="alert">{actionError}</p>}
             {pageError && (
               <div className="notice notice--error" role="alert">
@@ -482,7 +497,7 @@ function App() {
           </>
         )}
 
-        {screen === 'baseline-setup' && auth && (
+        {screen === 'baseline-setup' && token && (
           <BaselineSetupScreen
             pending={pending}
             choosePreset={choosePresetBaseline}
@@ -490,7 +505,7 @@ function App() {
           />
         )}
 
-        {screen === 'home' && (
+        {homeScreen && (
           <HomeScreen
             pending={pending}
             loading={loading}
@@ -501,6 +516,11 @@ function App() {
             history={history}
             openWorkout={openWorkout}
           />
+        )}
+        {homeScreen && demo && (
+          <button className="text-button auth-demo-button" type="button" disabled={pending} onClick={logout}>
+            나가기
+          </button>
         )}
 
         {screen === 'input' && (
@@ -517,12 +537,11 @@ function App() {
             videoState={videoState}
             setVideoState={setVideoState}
             videoError={videoError}
-            demo={auth?.demo}
-            handleSampleAnalyze={handleSampleAnalyze}
-            target={target}
-            setTarget={setTarget}
-            rpe={rpe}
-            setRpe={setRpe}
+            depthGoal={depthGoal}
+            setDepthGoal={setDepthGoal}
+            depthGoalAvailable={depthGoalAvailable}
+            effort={effort}
+            setEffort={setEffort}
           />
         )}
 
@@ -530,8 +549,8 @@ function App() {
           <AnalysisScreen
             analysisError={analysisError}
             setNumber={setNumber}
-            demo={auth?.demo}
             analysisStep={analysisStep}
+            calibrating={calibrating}
           />
         )}
 
@@ -540,15 +559,12 @@ function App() {
             result={result}
             baseline={baseline}
             setNumber={setNumber}
-            demo={auth?.demo}
-            target={target}
           />
         )}
 
         {screen === 'summary' && (
           <WorkoutSummaryScreen
             summary={summary}
-            demo={auth?.demo}
             summaryBack={summaryBack}
             loadSetResult={api.setResult}
           />
@@ -576,16 +592,15 @@ function App() {
             rebuildBaseline={rebuildBaseline}
             showGuide={showGuide}
             setShowGuide={setShowGuide}
-            logout={logout}
-            openDeleteAccount={() => go('delete-account')}
-            demo={auth?.demo}
+            logout={demo ? undefined : logout}
+            openDeleteAccount={demo ? undefined : () => go('delete-account')}
           />
         )}
 
         {screen === 'delete-account' && (
           <header className="screen-header">
             <h1>정말로 회원을 탈퇴하시겠습니까?</h1>
-            <p className="muted">{auth?.demo ? '시연에서는 시작 화면으로 돌아가요.' : '계정과 운동 기록, 저장된 영상이 삭제돼요.'}</p>
+            <p className="muted">계정과 운동 기록, 저장된 영상이 삭제돼요.</p>
           </header>
         )}
       </main>
@@ -601,14 +616,14 @@ function App() {
       )}
       {screen === 'input' && (
         <footer className="action-bar">
-          <button className="coach-button" type="submit" form="set-form" disabled={pending || !readyVideo || rpe === null}>
-            {pending ? '업로드 중…' : calibrating ? '기준 영상 분석하기' : '분석하기'}
+          <button className="coach-button" type="submit" form="set-form" disabled={pending || !canAnalyzeVideo || (!calibrating && effort === null)}>
+            {pending ? analyzingLabel : analyzeLabel}
           </button>
         </footer>
       )}
       {screen === 'analyzing' && analysisError && (
         <footer className="action-bar action-bar--split">
-          <button className="coach-button coach-button--secondary" type="button" onClick={() => enterInput(setNumber)}>영상 다시 선택</button>
+          <button className="coach-button coach-button--secondary" type="button" onClick={() => enterSet(setNumber)}>영상 다시 선택</button>
           <button className="coach-button" type="button" onClick={() => {
             setAnalysisError('')
             setPollRetry(pollRetry + 1)
@@ -619,9 +634,9 @@ function App() {
         <footer className="action-bar action-bar--split">
           <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={endWorkout}>{pending ? '처리 중…' : '운동 종료'}</button>
           <button className="coach-button" type="button" disabled={pending || isSessionEnded(active)} onClick={() => {
-            if (Number.isInteger(result?.next_target_reps) && result.next_target_reps > 0 && result.next_target_reps <= MAX_TARGET_REPS) setTarget(result.next_target_reps)
-            enterInput((result?.set_number ?? setNumber) + 1)
-          }}>다음 세트</button>
+            if (retryBaseline) setCalibrating(true)
+            enterSet((result?.set_number ?? setNumber) + 1)
+          }}>{retryBaseline ? '기준 영상 다시 선택' : '다음 세트'}</button>
         </footer>
       )}
       {screen === 'summary' && (

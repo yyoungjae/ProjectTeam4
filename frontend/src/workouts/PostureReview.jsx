@@ -1,10 +1,10 @@
 import { automaticSideScores, summarizeScores } from './postureScore.js'
 import './posture-score.css'
 
-export default function PostureReview({ repetitions, depth }) {
+export default function PostureReview({ repetitions, depth, setNumber }) {
   const items = [
     ...automaticSideScores(repetitions),
-    { label: '하체 깊이 목표', score: depth.score, note: depth.note, unavailableLabel: depth.unavailableLabel, color: '#81b5f0' },
+    { label: '하체 깊이 목표', score: depth.score, note: depth.note, unavailableLabel: depth.unavailableLabel },
   ]
   const total = summarizeScores(items)
   const scored = items.filter(({ score }) => score !== null).length
@@ -13,20 +13,25 @@ export default function PostureReview({ repetitions, depth }) {
     .sort((left, right) => left.score - right.score)
 
   return (
-    <div>
+    <div className="posture-score">
       <section className="posture-score-card" aria-label="스쿼트 점수 요약">
         <header className="posture-score-header">
           <div className="posture-score-ring" style={{ '--score': `${total ?? 0}%` }}>
-            <strong>{total ?? '—'}</strong><span>{total === null ? '측정 불가' : scored < items.length ? '잠정 점수' : '시험 점수'}</span>
+            <strong>{total ?? '—'}</strong><span>{setNumber}세트</span>
           </div>
           <div>
-            <h2>스쿼트 자세 분석</h2>
+            <h1>스쿼트 자세 분석</h1>
             <p>총 {repetitions.length}회 · 점수 산출 {scored}/{items.length}항목</p>
           </div>
         </header>
-        {items.map(({ label, score, note, color, unavailableLabel }) => (
-          <div className="posture-score-row" key={label} style={{ '--metric-color': color }}>
-            <div><strong>{label}</strong><span>{score === null ? unavailableLabel ?? '측정 불가' : `${score}점`}</span></div>
+        {items.map(({ label, score, note, unavailableLabel }) => (
+          <div className="posture-score-row" key={label}>
+            <div>
+              <strong>{label}</strong>
+              <span className={score === null ? 'muted' : 'posture-score-value'}>
+                {score === null ? unavailableLabel ?? '측정 불가' : `${score}점`}
+              </span>
+            </div>
             <div className="posture-score-track" aria-hidden="true"><i style={{ width: `${score ?? 0}%` }} /></div>
             <small>{note}</small>
           </div>

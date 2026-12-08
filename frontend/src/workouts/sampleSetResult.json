@@ -1,0 +1,204 @@
+{
+  "set_number": 1,
+  "rep_count": 9,
+  "recommended_rest_seconds": 100,
+  "reps": [
+    {
+      "rep_id": 1,
+      "min_knee_angle": 52.99,
+      "max_torso_angle": 41.04,
+      "range_of_motion": 118.95,
+      "duration_sec": 2.3,
+      "descent_duration_sec": 1.17,
+      "ascent_duration_sec": 1.07,
+      "mean_torso_angle": 23.31,
+      "bottom_torso_angle": 39.66
+    },
+    {
+      "rep_id": 2,
+      "min_knee_angle": 49.64,
+      "max_torso_angle": 40.63,
+      "range_of_motion": 124.91,
+      "duration_sec": 2.67,
+      "descent_duration_sec": 1.43,
+      "ascent_duration_sec": 1.17,
+      "mean_torso_angle": 21.44,
+      "bottom_torso_angle": 39.41
+    },
+    {
+      "rep_id": 3,
+      "min_knee_angle": 52.89,
+      "max_torso_angle": 37.58,
+      "range_of_motion": 120.31,
+      "duration_sec": 2.37,
+      "descent_duration_sec": 1.13,
+      "ascent_duration_sec": 1.17,
+      "mean_torso_angle": 22.48,
+      "bottom_torso_angle": 37.58
+    },
+    {
+      "rep_id": 4,
+      "min_knee_angle": 54.25,
+      "max_torso_angle": 38.96,
+      "range_of_motion": 120.73,
+      "duration_sec": 2.2,
+      "descent_duration_sec": 1.13,
+      "ascent_duration_sec": 1.0,
+      "mean_torso_angle": 23.9,
+      "bottom_torso_angle": 38.71
+    },
+    {
+      "rep_id": 5,
+      "min_knee_angle": 51.4,
+      "max_torso_angle": 36.86,
+      "range_of_motion": 125.94,
+      "duration_sec": 2.73,
+      "descent_duration_sec": 1.43,
+      "ascent_duration_sec": 1.23,
+      "mean_torso_angle": 20.11,
+      "bottom_torso_angle": 36.36
+    },
+    {
+      "rep_id": 6,
+      "min_knee_angle": 56.57,
+      "max_torso_angle": 35.35,
+      "range_of_motion": 117.6,
+      "duration_sec": 2.3,
+      "descent_duration_sec": 1.07,
+      "ascent_duration_sec": 1.17,
+      "mean_torso_angle": 22.5,
+      "bottom_torso_angle": 34.35
+    },
+    {
+      "rep_id": 7,
+      "min_knee_angle": 53.09,
+      "max_torso_angle": 36.89,
+      "range_of_motion": 120.55,
+      "duration_sec": 2.23,
+      "descent_duration_sec": 1.17,
+      "ascent_duration_sec": 1.0,
+      "mean_torso_angle": 23.43,
+      "bottom_torso_angle": 36.89
+    },
+    {
+      "rep_id": 8,
+      "min_knee_angle": 58.22,
+      "max_torso_angle": 35.05,
+      "range_of_motion": 118.69,
+      "duration_sec": 2.23,
+      "descent_duration_sec": 1.23,
+      "ascent_duration_sec": 0.93,
+      "mean_torso_angle": 22.89,
+      "bottom_torso_angle": 34.39
+    },
+    {
+      "rep_id": 9,
+      "min_knee_angle": 57.48,
+      "max_torso_angle": 35.69,
+      "range_of_motion": 119.39,
+      "duration_sec": 4.83,
+      "descent_duration_sec": 1.27,
+      "ascent_duration_sec": 3.5,
+      "mean_torso_angle": 11.66,
+      "bottom_torso_angle": 34.55
+    }
+  ],
+  "personalization_report": {
+    "baseline": {
+      "baseline_reps": 19,
+      "profile_type": "default_seed_reference",
+      "features": {
+        "range_of_motion": {
+          "median": 120.31
+        },
+        "duration_sec": {
+          "median": 2.47
+        },
+        "descent_duration_sec": {
+          "median": 1.17
+        },
+        "ascent_duration_sec": {
+          "median": 1.2
+        },
+        "mean_torso_angle": {
+          "median": 22.28
+        },
+        "bottom_torso_angle": {
+          "median": 38.34
+        }
+      }
+    },
+    "performance": {
+      "within_set_trend": {
+        "available": true,
+        "repetitions": 9,
+        "score": 6.04,
+        "status": "기준 범위와 유사"
+      }
+    },
+    "quality_summary": {
+      "total": 9,
+      "evaluated": 9,
+      "caution": 0,
+      "abstained": 0
+    },
+    "rep_scores": [
+      {
+        "rep_id": 1,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 2,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 3,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 4,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 5,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 6,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 7,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 8,
+        "quality_status": "evaluated",
+        "performance_change_score": 0.0
+      },
+      {
+        "rep_id": 9,
+        "quality_status": "evaluated",
+        "performance_change_score": 50.0
+      }
+    ],
+    "feedback": {
+      "posture_feedback": [
+        {
+          "priority": "info",
+          "status": "개인 기준 범위와 대체로 유사",
+          "metric": "measured_features",
+          "observation": "현재 측정 가능한 주요 특징에서 뚜렷한 기준 구간 이탈이 확인되지 않았습니다.",
+          "suggestion": "현재의 편안하고 통제 가능한 움직임을 유지하세요. 이 결과가 완벽한 자세나 부상 위험이 없음을 의미하지는 않습니다."
+        }
+      ]
+    }
+  }
+}

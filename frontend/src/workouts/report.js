@@ -1,4 +1,4 @@
-export const captureWarningMessage = '기준 영상과 차이가 커요. 같은 위치와 각도에서 촬영했는지 확인해 주세요.'
+export const captureWarningMessage = '이번 영상의 움직임이 기준 영상과 많이 달라 자세를 비교하기 어려워요. 카메라 높이와 거리를 기준 영상과 비슷하게 맞추고, 몸 전체가 나오도록 옆에서 다시 찍어 주세요.'
 
 export const baselineMetrics = [
   { key: 'range_of_motion', label: '동작 범위', unit: '°', digits: 1 },

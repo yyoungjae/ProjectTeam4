@@ -1,8 +1,8 @@
 import { listFrom } from '../core/response.js'
 
-export function normalizeSetResult(detail) {
+export function normalizeSetResult(detail, receivedAt = Date.now()) {
   const result = { ...detail.result, ...detail }
-  const { analysis, recommendation, verdict } = result
+  const { analysis, recommendation, verdict, rest_remaining_sec: remainingRestSeconds } = result
   const personalization = result.personalization_report ?? recommendation?.personalization_report
   const measurements = listFrom(analysis?.reps ?? result.reps ?? result.rep_details, 'reps')
   const scoredReps = listFrom(personalization?.rep_scores, 'rep_scores')
@@ -33,6 +33,9 @@ export function normalizeSetResult(detail) {
     recommended_rest_seconds: result.recommended_rest_seconds ?? result.rest_sec ?? recommendation?.rest_sec
       ?? personalization?.rest_recommendation?.recommended_rest_sec
       ?? personalization?.feedback?.rest_feedback?.recommended_rest_sec ?? null,
+    rest_deadline_ms: Number.isFinite(remainingRestSeconds) && remainingRestSeconds >= 0
+      ? receivedAt + remainingRestSeconds * 1000
+      : null,
     next_target_reps: result.next_target_reps ?? recommendation?.next_target_reps,
   }
 }

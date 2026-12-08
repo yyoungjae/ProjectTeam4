@@ -23,9 +23,12 @@
   gap: 12px;
 }
 
-.screen-header,
-.app-topline {
+.screen-header {
   margin-bottom: 16px;
+}
+
+.app-topline {
+  margin-bottom: 5px;
 }
 
 .screen-header--back,
@@ -33,6 +36,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.set-input-header {
+  margin-block: 18px 0;
 }
 
 .panel-heading {
@@ -48,31 +55,20 @@
 }
 
 .screen-header h1,
-.app-topline {
+.result-rep-count {
   font-size: clamp(1.375rem, 6vw, 1.625rem);
   letter-spacing: -.04em;
 }
 
-.app-topline {
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.coach-content--home > .app-topline {
-  margin-bottom: 0;
+.app-wordmark {
+  display: block;
+  width: 96px;
+  max-width: 100%;
+  height: auto;
 }
 
 .screen-header--baseline-setup h1 {
   font-size: clamp(1.25rem, 5.5vw, 1.5rem);
-}
-
-.screen-header small {
-  color: var(--muted);
-}
-
-.screen-header small {
-  font-size: .875rem;
-  font-weight: 600;
 }
 
 .muted {
@@ -107,7 +103,6 @@ h2 + .muted,
   font-weight: 800;
 }
 
-.demo-badge,
 .score-tag {
   width: fit-content;
   padding: 4px 8px;
@@ -123,8 +118,7 @@ h2 + .muted,
   background: #ffedd7;
 }
 
-.hero-card,
-.rest-card {
+.hero-card {
   padding: 18px;
   border-radius: 16px;
   background: var(--blue);
@@ -247,8 +241,7 @@ h2 + .muted,
   font-size: .8125rem;
 }
 
-.back-button,
-.stepper button {
+.back-button {
   display: grid;
   place-items: center;
   min-width: 42px;
@@ -259,16 +252,8 @@ h2 + .muted,
   background: #fff;
   color: var(--ink);
   cursor: pointer;
-}
-
-.back-button {
   font-size: 1.5rem;
   line-height: 1;
-}
-
-.stepper button:disabled {
-  opacity: .55;
-  cursor: default;
 }
 
 .guide-list {
@@ -361,26 +346,31 @@ video {
   font-size: .875rem;
 }
 
-.target-row,
-.stepper {
-  display: flex;
+.depth-goal {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
+  gap: 6px 8px;
 }
 
-.target-row {
-  justify-content: space-between;
-  gap: 8px;
+.depth-goal label {
+  font-weight: 700;
 }
 
-.stepper {
-  flex: none;
-  gap: 6px;
+.depth-goal select {
+  justify-self: end;
+  min-height: 42px;
+  max-width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: .875rem;
 }
 
-.stepper output {
-  min-width: 2ch;
-  text-align: center;
-  font-weight: 800;
+.depth-goal p {
+  grid-column: 1 / -1;
 }
 
 .fatigue-card {
@@ -507,32 +497,28 @@ video {
   margin-bottom: 20px;
 }
 
+.coach-content[data-screen="login"] .auth-brand {
+  margin-bottom: 52px;
+  text-align: center;
+}
+
 .auth-brand h1 {
   margin-block: 8px 5px;
   font-size: 1.625rem;
   letter-spacing: -.04em;
 }
 
+.auth-wordmark {
+  display: block;
+  width: clamp(156px, 44vw, 208px);
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
 .auth-brand p {
   color: var(--muted);
   font-size: .875rem;
-}
-
-.auth-mark {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: 13px;
-  background: var(--blue);
-  color: #fff;
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.auth-mark svg {
-  width: 26px;
-  height: 26px;
 }
 
 .auth-form,
@@ -580,6 +566,10 @@ video {
   text-align: center;
 }
 
+.coach-content[data-screen="login"] > :is(.auth-form, .auth-switch) {
+  margin-inline: clamp(10px, 3vw, 20px);
+}
+
 .text-button {
   padding: 2px 3px;
   border: 0;
@@ -591,6 +581,14 @@ video {
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
+}
+
+.auth-demo-button {
+  display: block;
+  min-height: 32px;
+  margin: 4px auto 0;
+  color: var(--muted);
+  font-size: .75rem;
 }
 
 .notice {
@@ -781,16 +779,6 @@ video {
   border-bottom: 0;
 }
 
-.rest-card {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-}
-
-.rest-card strong {
-  font-size: 1.375rem;
-}
-
 .result-card-heading {
   display: flex;
   align-items: flex-start;
@@ -805,8 +793,8 @@ video {
   margin-top: .18em;
 }
 
-.rest-card .result-card-heading {
-  color: #e0e4eb;
+.result-rep-count {
+  margin-bottom: 12px;
 }
 
 .set-result-content {
@@ -826,12 +814,8 @@ video {
   line-height: 1.25;
 }
 
-.result-feedback,
-.result-baseline-notice {
-  margin-bottom: 12px;
-}
-
 .result-feedback {
+  margin-bottom: 12px;
   gap: 8px;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -896,6 +880,11 @@ video {
 
 .result-feedback-unit {
   font-size: .5em;
+}
+
+.result-feedback-complete {
+  color: var(--blue);
+  font-size: .85em;
 }
 
 .summary-stats {
@@ -1029,9 +1018,21 @@ video {
   .squat-loader__pose {
     animation: none;
   }
+
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .workout-summary-chart .chart-bar {
+    transform-origin: center bottom;
+    animation: workout-summary-bar-in 420ms ease-out backwards;
+    animation-delay: calc(135ms + min(var(--chart-bar-index), 5) * 45ms);
+  }
+
+  @keyframes workout-summary-bar-in {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+  }
+
   .coach-content:not([data-screen="login"]) > :not(.app-topline, .screen-stack, form),
   .coach-content:not([data-screen="login"]) > :is(.screen-stack, form) > * {
     animation: formfit-content-in 240ms ease-out backwards;
@@ -1094,6 +1095,79 @@ video {
   font-variant-numeric: tabular-nums;
 }
 
+.consistency-table thead {
+  color: var(--ink);
+}
+
+.consistency-table thead th,
+.consistency-table td {
+  vertical-align: top;
+  white-space: normal;
+}
+
+.consistency-table small {
+  display: block;
+  font-size: .75rem;
+  font-weight: 400;
+}
+
 .report-help {
   margin-top: 4px;
 }
+
+.depth-overview {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  background: var(--blue-tint);
+  border-radius: 10px;
+}
+.depth-overview strong { color: var(--blue-text); font-size: 1.1rem; }
+.depth-overview span, .depth-overview small, .angle-note { color: var(--muted); font-size: .8125rem; }
+.depth-overview p, .posture-angles { font-size: .875rem; }
+.posture-angles label, .posture-angles dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.posture-angles label { align-items: center; font-weight: 700; }
+.posture-angles select {
+  padding: 5px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: white;
+}
+.posture-angles dl { margin: 6px 0; }
+.posture-angles dl > div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.posture-angles dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.angle-note summary { padding: 5px 0; cursor: pointer; }
+.angle-note p { margin: 4px 0; }
+.rep-switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--canvas);
+  border-radius: 10px;
+}
+.rep-switch button {
+  flex: 1;
+  padding: 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rep-switch button[aria-pressed="true"] {
+  background: white;
+  color: var(--blue-text);
+  font-weight: 700;
+  box-shadow: 0 1px 3px #14203920;
+}
+.detail-table { margin: 0; font-variant-numeric: tabular-nums; }
+.detail-table thead { background: var(--canvas); }
+.detail-table th, .detail-table td { padding: 8px 4px; word-break: keep-all; }
+.detail-table tr > :not(:first-child) { text-align: right; }
+.comparison-table tbody td:nth-child(3) { font-weight: 700; color: var(--blue-text); }

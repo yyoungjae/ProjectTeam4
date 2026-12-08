@@ -1,257 +1,179 @@
-import personalizationSample from './fixtures/personalizationSample.json'
-import { effortLabels } from './workouts/constants.js'
+import { ApiError } from './core/http.js'
 import { baselineMedians, baselineMetrics, median } from './workouts/report.js'
+import sampleSetResult from './workouts/sampleSetResult.json'
 
-const { reps: reportReps, ...sampleReport } = personalizationSample
-const analysisTimeMs = 2500
+const analysisDuration = 1500
+const sampleChangeScores = [12, 18, 24]
+const samplePosture = sampleSetResult.reps.map((rep) => ({
+  rep_id: rep.rep_id,
+  knee_flexion_deg: 180 - rep.min_knee_angle,
+  side_view: { trunk_lean_deg: rep.bottom_torso_angle },
+}))
 
-// Sample knee angles and repetition times taken from the handoff CSVs.
-const sampleReps = [
-  [[36.27, 1.60], [35.14, 1.68], [36.66, 1.64], [37.10, 1.72], [36.77, 1.68], [36.39, 1.68], [36.73, 1.68], [38.21, 1.72]],
-  [[61.58, 0.88], [61.67, 1.08]],
-  [[96.59, 1.30], [92.70, 1.37], [93.60, 1.23]],
-]
-
-function demoError(status, code, message) {
-  return Object.assign(new Error(message), { status, code })
+function setStatus({ uploadedAt }, now) {
+  const elapsed = now - uploadedAt
+  if (elapsed >= analysisDuration) return 'completed'
+  return elapsed < 500 ? 'queued' : 'processing'
 }
 
-function checkSignal(signal) {
-  signal?.throwIfAborted()
-}
-
-function makeSet(sessionId, setNumber, { target_reps, rpe, time, use_sample = false }) {
-  const report = use_sample ? sampleReport : null
-  const repData = sampleReps[(setNumber - 1) % sampleReps.length]
-  const reps = report ? reportReps : repData.map(([angle, duration], index) => ({
-    rep_index: index + 1,
-    min_knee_angle: angle,
-    duration_sec: duration,
-  }))
-
-  return {
-    submittedAt: time,
-    result: {
-      set_id: `${sessionId}-set-${setNumber}`,
-      set_number: setNumber,
-      status: 'completed',
-      rep_count: reps.length,
-      target_reps,
-      rpe: report?.fatigue.subjective_input ?? rpe,
-      recommended_rest_seconds: report ? report.rest_recommendation.recommended_rest_sec : 60 + rpe * 10,
-      next_target_reps: report ? null : target_reps,
-      change_score: report ? report.performance.performance_change_score : 8 + setNumber * 3 + rpe * 2,
-      reps,
-      feedback: report ? report.feedback.posture_feedback : [{
-        title: '동작 속도 유지하기',
-        message: '다음 세트에서도 내려가고 올라오는 속도를 일정하게 유지해 보세요.',
-      }],
-      ...(report ? { personalization_report: report } : {}),
-    },
-  }
-}
-
-function makeSession(id, startedAt) {
-  return { id, startedAt, endedAt: null, sets: [] }
-}
-
-function setState(entry, now) {
-  const elapsed = now - entry.submittedAt
-  if (elapsed >= analysisTimeMs) return { status: 'completed', stage: 3 }
-  if (elapsed < 300) return { status: 'queued', stage: 0 }
-  return { status: 'processing', stage: Math.min(3, Math.floor(elapsed / 660) + 1) }
-}
-
-function publicSet(entry, now) {
-  const { status } = setState(entry, now)
-  if (status !== 'completed') {
-    const { set_id, set_number, target_reps, rpe } = entry.result
-    return { set_id, set_number, target_reps, rpe, status }
-  }
-
-  return {
-    ...entry.result,
-    reps: entry.result.reps.map((rep) => ({ ...rep })),
-    feedback: entry.result.feedback.map((item) => ({ ...item })),
-  }
-}
-
-function publicSession(session, now) {
-  const sets = session.sets.map((entry) => publicSet(entry, now))
+function describeSession(session) {
+  const now = Date.now()
+  const sets = session.sets.map((entry) => {
+    const { set_id, set_no, rep_count, change_score } = entry.result
+    return { set_id, set_no, rep_count, change_score, status: setStatus(entry, now) }
+  })
   const completed = sets.filter((set) => set.status === 'completed')
-  const scores = completed.map((set) => set.change_score).filter(Number.isFinite)
   return {
     session_id: session.id,
     started_at: new Date(session.startedAt).toISOString(),
-    ended_at: session.endedAt === null ? null : new Date(session.endedAt).toISOString(),
-    status: session.endedAt === null ? 'in_progress' : 'completed',
+    ended_at: session.endedAt == null ? null : new Date(session.endedAt).toISOString(),
+    duration_seconds: Math.floor(((session.endedAt ?? now) - session.startedAt) / 1000),
     set_count: completed.length,
     total_reps: completed.reduce((sum, set) => sum + set.rep_count, 0),
-    avg_change_score: scores.length ? Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(2)) : null,
-    duration_seconds: Math.max(0, Math.floor(((session.endedAt ?? now) - session.startedAt) / 1000)),
+    avg_change_score: completed.length
+      ? completed.reduce((sum, set) => sum + set.change_score, 0) / completed.length
+      : null,
     sets,
   }
 }
 
-function buildBaseline(entry) {
-  const { set_id, reps } = entry.result
-  return {
-    set_id,
-    source: 'video',
-    values: Object.fromEntries(
-      baselineMetrics.map(({ key }) => [key, median(reps.map((rep) => rep[key]))])
-        .filter(([, value]) => Number.isFinite(value)),
-    ),
+export function createDemoApi() {
+  const sessions = new Map()
+  const sets = new Map()
+  let nextId = 1
+  let activeSession = null
+  let profile = { nickname: '폼핏 사용자', delete_video_after_analysis: true }
+  let baseline = {
+    source: 'preset',
+    values: baselineMedians(sampleSetResult.personalization_report.baseline.features),
     created_at: new Date().toISOString(),
   }
-}
 
-export function createDemoApi() {
-  const profile = { nickname: '폼핏 러너', email: 'demo@formfit.local', delete_video_after_analysis: true }
-  const runs = []
-  let nextSessionId = 1
-  let personalBaseline = null
-
-  function getSession(id) {
-    const session = runs.find((item) => item.id === String(id))
-    if (!session) throw demoError(404, 'SESSION_NOT_FOUND', '운동을 찾을 수 없어요.')
+  function makeSession(startedAt) {
+    const session = { id: `demo-${nextId++}`, startedAt, endedAt: null, sets: [] }
+    sessions.set(session.id, session)
     return session
   }
 
-  function getSet(id) {
-    const entry = runs.flatMap((session) => session.sets).find((item) => item.result.set_id === String(id))
-    if (!entry) throw demoError(404, 'SET_NOT_FOUND', '세트를 찾을 수 없어요.')
+  function addSet(session, { rpe, depth_goal_deg, parallel_goal = true }, uploadedAt) {
+    const index = session.sets.length
+    const setId = `${session.id}-set-${index + 1}`
+    const report = sampleSetResult.personalization_report
+    const reference = baseline.source === 'preset' ? report.baseline : {
+      baseline_reps: sampleSetResult.reps.length,
+      features: Object.fromEntries(Object.entries(baseline.values).map(([key, value]) => [key, { median: value }])),
+    }
+    const entry = {
+      uploadedAt,
+      result: {
+        ...sampleSetResult,
+        set_id: setId,
+        set_no: index + 1,
+        set_number: index + 1,
+        rpe,
+        created_at: new Date(uploadedAt).toISOString(),
+        change_score: sampleChangeScores[index % sampleChangeScores.length],
+        analysis: { basic_posture: samplePosture, depth_goal_deg, parallel_goal },
+        personalization_report: { ...report, baseline: reference },
+      },
+    }
+    session.sets.push(entry)
+    sets.set(setId, entry)
     return entry
   }
 
-  function activeSession() {
-    return runs.find((item) => item.endedAt === null)
+  function completedSet(id) {
+    const entry = sets.get(id)
+    if (!entry || setStatus(entry, Date.now()) !== 'completed') {
+      throw new ApiError('분석이 끝난 세트를 찾을 수 없어요.', { status: 404, code: 'SET_NOT_FOUND' })
+    }
+    return entry.result
   }
 
-  function completedSessions() {
-    return runs.filter((item) => item.endedAt !== null)
+  const day = 24 * 60 * 60 * 1000
+  for (const daysAgo of [4, 2]) {
+    const startedAt = Date.now() - daysAgo * day
+    const session = makeSession(startedAt)
+    for (let index = 1; index <= (daysAgo === 4 ? 3 : 2); index++) {
+      addSet(session, {}, startedAt + index * 120_000)
+    }
+    session.endedAt = startedAt + 8 * 60_000
   }
 
   return {
-    async currentSession(signal) {
-      checkSignal(signal)
-      const current = activeSession()
-      return current ? publicSession(current, Date.now()) : null
+    async currentSession() {
+      return activeSession ? describeSession(activeSession) : null
     },
 
-    async baseline(signal) {
-      checkSignal(signal)
-      return personalBaseline ? { ...personalBaseline } : null
-    },
-
-    async usePresetBaseline(signal) {
-      checkSignal(signal)
-      personalBaseline = {
-        source: 'preset',
-        set_id: null,
-        values: baselineMedians(sampleReport.baseline.features),
-        created_at: new Date().toISOString(),
-      }
-      return { ...personalBaseline }
-    },
-
-    async sessions({ size = 20, page = 1, signal } = {}) {
-      checkSignal(signal)
-      const workouts = completedSessions()
-      const start = (page - 1) * size
-      const now = Date.now()
-      const items = workouts.slice(start, start + size).map((session) => publicSession(session, now))
-      return { items, total: workouts.length }
+    async sessions() {
+      return Array.from(sessions.values()).filter((session) => session.endedAt != null)
+        .reverse().map(describeSession)
     },
 
     async createSession() {
-      if (activeSession()) throw demoError(409, 'SESSION_IN_PROGRESS', '이미 진행 중인 운동이 있어요.')
-      const now = Date.now()
-      const session = makeSession(`demo-${nextSessionId++}`, now)
-      runs.unshift(session)
-      return publicSession(session, now)
+      activeSession ??= makeSession(Date.now())
+      return describeSession(activeSession)
     },
 
-    async session(id, signal) {
-      checkSignal(signal)
-      return publicSession(getSession(id), Date.now())
+    async session(id) {
+      const session = sessions.get(id)
+      if (!session) throw new ApiError('운동 기록을 찾을 수 없어요.', { status: 404, code: 'SESSION_NOT_FOUND' })
+      return describeSession(session)
     },
 
-    async uploadSet(sessionId, { video, rpe, target_reps, use_sample = false }, signal) {
-      checkSignal(signal)
-      const session = getSession(sessionId)
-
-      if (session.endedAt !== null) throw demoError(409, 'SESSION_ENDED', '이미 종료된 운동이에요.')
-      if (!video && !use_sample) throw demoError(400, 'VIDEO_REQUIRED', '영상 파일을 선택해 주세요.')
-      if (!Number.isInteger(rpe) || rpe < 1 || rpe > effortLabels.length) {
-        throw demoError(400, 'INVALID_RPE', `체감 피로도는 1~${effortLabels.length}점 중에서 선택해 주세요.`)
+    async uploadSet(id, payload) {
+      if (!activeSession || activeSession.id !== id ||
+          activeSession.sets.some((entry) => setStatus(entry, Date.now()) !== 'completed')) {
+        throw new ApiError('진행 중인 운동 상태를 확인해 주세요.', { status: 409, code: 'SESSION_UNAVAILABLE' })
       }
+      const { result } = addSet(activeSession, payload, Date.now())
+      return { set_id: result.set_id, set_no: result.set_no }
+    },
 
-      const time = Date.now()
-      if (session.sets.some((set) => setState(set, time).status !== 'completed')) {
-        throw demoError(409, 'SET_PROCESSING', '앞선 세트의 분석이 진행 중이에요.')
+    async setStatus(id) {
+      const entry = sets.get(id)
+      if (!entry) throw new ApiError('세트를 찾을 수 없어요.', { status: 404, code: 'SET_NOT_FOUND' })
+      return { status: setStatus(entry, Date.now()) }
+    },
+
+    async setResult(id) {
+      return completedSet(id)
+    },
+
+    async endSession(id) {
+      if (activeSession?.id !== id) {
+        throw new ApiError('이미 종료된 운동이에요.', { status: 409, code: 'SESSION_ALREADY_ENDED' })
       }
-
-      const entry = makeSet(session.id, session.sets.length + 1, { target_reps, rpe, time, use_sample })
-      session.sets.push(entry)
-      return { set_id: entry.result.set_id, status: 'queued' }
-    },
-
-    async setStatus(id, signal) {
-      checkSignal(signal)
-      const entry = getSet(id)
-      const progress = setState(entry, Date.now())
-      if (progress.status === 'completed' && personalBaseline === null && !entry.result.personalization_report) personalBaseline = buildBaseline(entry)
-      return { set_id: entry.result.set_id, ...progress }
-    },
-
-    async setResult(id, signal) {
-      checkSignal(signal)
-      const entry = getSet(id)
-      const result = publicSet(entry, Date.now())
-      if (result.status !== 'completed') throw demoError(409, 'SET_PROCESSING', '세트 분석이 진행 중이에요.')
-      if (personalBaseline === null && !entry.result.personalization_report) personalBaseline = buildBaseline(entry)
-      return result
-    },
-
-    async endSession(id, signal) {
-      checkSignal(signal)
-      const session = getSession(id)
-      const now = Date.now()
-      if (session.sets.some((set) => setState(set, now).status !== 'completed')) {
-        throw demoError(409, 'SET_PROCESSING', '세트 분석이 끝난 뒤 운동을 종료해 주세요.')
+      const summary = describeSession(activeSession)
+      if (summary.set_count !== summary.sets.length) {
+        throw new ApiError('세트 분석이 끝난 뒤 운동을 종료해 주세요.', { status: 409, code: 'SET_PROCESSING' })
       }
-      session.endedAt ??= now
-      return publicSession(session, now)
+      activeSession.endedAt = Date.now()
+      const completed = describeSession(activeSession)
+      activeSession = null
+      return completed
     },
 
-    async me(signal) {
-      checkSignal(signal)
-      return { ...profile }
+    async me() {
+      return profile
     },
 
-    async updateMe({ nickname, delete_video_after_analysis }) {
-      if (nickname !== undefined) {
-        if (nickname.trim().length < 2) throw demoError(400, 'INVALID_NICKNAME', '닉네임을 2자 이상 입력해 주세요.')
-        profile.nickname = nickname.trim()
-      }
-      if (typeof delete_video_after_analysis === 'boolean') profile.delete_video_after_analysis = delete_video_after_analysis
-      return { ...profile }
+    async updateMe(values) {
+      profile = { ...profile, ...values }
+      return profile
     },
 
-    async createBaseline({ set_id } = {}) {
-      const now = Date.now()
-      const entry = set_id
-        ? getSet(set_id)
-        : runs.flatMap((session) => session.sets.toReversed())
-          .find((set) => setState(set, now).status === 'completed')
+    async baseline() {
+      return baseline
+    },
 
-      if (!entry || setState(entry, now).status !== 'completed') {
-        throw demoError(400, 'BASELINE_SET_REQUIRED', '기준 동작으로 쓸 세트를 먼저 분석해 주세요.')
-      }
-
-      personalBaseline = buildBaseline(entry)
-      return { ...personalBaseline }
+    async createBaseline({ set_id }) {
+      const result = completedSet(set_id)
+      const values = Object.fromEntries(baselineMetrics.map(({ key }) => [
+        key, median(result.reps.map((rep) => rep[key])),
+      ]))
+      baseline = { set_id, values, source: 'video', created_at: new Date().toISOString() }
+      return baseline
     },
   }
 }

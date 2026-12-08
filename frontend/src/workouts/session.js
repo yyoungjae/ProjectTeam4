@@ -1,3 +1,5 @@
+import { utcTimestamp } from '../core/format.js'
+
 export const getSessionId = (value) => value?.session_id ?? value?.id
 export const getSetId = (value) => value?.set_id ?? value?.id
 export const getSets = (value) => Array.isArray(value?.sets) ? value.sets : []
@@ -7,10 +9,7 @@ export const isFailed = (status) => ['failed', 'error', 'cancelled', 'canceled']
 export const isSessionEnded = (session) => Boolean(session?.end_time ?? session?.ended_at) || statusOf(session) === 'completed'
 
 export function sessionStart(session) {
-  const time = session?.start_time
-  // SQLite drops the timezone from the backend's UTC timestamps.
-  if (time && !/(?:Z|[+-]\d{2}:\d{2})$/i.test(time)) return time + 'Z'
-  return time ?? session?.started_at ?? session?.created_at
+  return utcTimestamp(session?.start_time) ?? session?.started_at ?? session?.created_at
 }
 
 export function sessionStats(session) {

@@ -30,7 +30,7 @@ export function ScoreChart({ points }) {
     <div className="app-chart">
       <ol className="rep-chart">
         {measured.map((point, index) => (
-          <li key={index}>
+          <li key={index} style={{ '--chart-bar-index': index }}>
             <strong>{point.value.toFixed(2)}</strong>
             <span className="chart-bar" style={{ height: `${Math.max(4, Math.abs(point.value) / max * 86)}px` }} aria-hidden="true" />
             <span>{point.label}</span>

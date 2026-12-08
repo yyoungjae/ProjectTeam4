@@ -1,11 +1,11 @@
 export function automaticSideScores(repetitions) {
   const rules = [
-    ['몸통 기울기', 'trunk_lean_deg', (value) => Math.abs(value) <= 45, '수직 대비 45° 이내', '#e7b964'],
+    ['몸통 기울기', 'trunk_lean_deg', (value) => Math.abs(value) <= 45, '수직 대비 45° 이내'],
   ]
-  return rules.map(([label, key, passes, threshold, color]) => {
+  return rules.map(([label, key, passes, threshold]) => {
     const values = repetitions.map((rep) => rep.side_view?.[key]).filter(Number.isFinite)
     const passed = values.filter(passes).length
-    return { label, color, score: values.length ? Math.round(100 * passed / values.length) : null,
+    return { label, score: values.length ? Math.round(100 * passed / values.length) : null,
       note: `${threshold} · 측정 ${values.length}/${repetitions.length}회` }
   })
 }

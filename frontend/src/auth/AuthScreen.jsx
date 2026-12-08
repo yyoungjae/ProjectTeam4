@@ -1,3 +1,5 @@
+import formFitLogo from './FormFit.svg'
+
 export default function AuthScreen({
   screen,
   credentials,
@@ -6,13 +8,19 @@ export default function AuthScreen({
   actionError,
   pending,
   go,
-  startDemo,
+  showDemo,
 }) {
   return (
     <>
       <header className="auth-brand">
-        <div className="auth-mark" aria-hidden="true">F</div>
-        <h1>{screen === 'signup' ? 'FormFit 회원가입' : 'FormFit'}</h1>
+        {screen === 'signup' ? (
+          <>
+            <img className="app-wordmark" src={formFitLogo} alt="FormFit" />
+            <h1>회원가입</h1>
+          </>
+        ) : (
+          <h1><img className="auth-wordmark" src={formFitLogo} alt="FormFit" /></h1>
+        )}
         <p className="muted">
           {screen === 'signup'
             ? '영상으로 자세를 확인하고 다음 세트까지의 휴식 시간을 알아보세요.'
@@ -50,9 +58,11 @@ export default function AuthScreen({
         <button className="text-button" type="button" disabled={pending} onClick={() => go(screen === 'signup' ? 'login' : 'signup')}>
           {screen === 'signup' ? '이미 계정이 있나요? 로그인' : '처음이신가요? 회원가입'}
         </button>
-        <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={startDemo}>
-          {screen === 'signup' ? '회원가입 흐름 시연' : '로그인 없이 시연 보기'}
-        </button>
+        {screen === 'login' && (
+          <button className="text-button auth-demo-button" type="button" disabled={pending} onClick={showDemo}>
+            임시 시연
+          </button>
+        )}
       </div>
     </>
   )

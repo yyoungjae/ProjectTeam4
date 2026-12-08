@@ -26,7 +26,7 @@ export default function HomeScreen({
       <section className="surface panel-heading">
         <div>
           <h2>나의 기준 자세</h2>
-          <p className="muted">{baseline?.source === 'preset' ? '팀 예시 기준 사용 중' : baseline ? dateLabel(baseline.created_at) + ' 기준' : '아직 등록된 기준 동작이 없어요.'}</p>
+          <p className="muted">{baseline?.source === 'preset' ? '기본 기준 사용 중' : baseline ? dateLabel(baseline.created_at) + ' 기준' : '아직 등록된 기준 동작이 없어요.'}</p>
         </div>
         {baseline && <button className="text-button" type="button" disabled={pending} onClick={() => go('profile')}>보기</button>}
       </section>

@@ -7,7 +7,7 @@ export default function BaselineSetupScreen({ pending, choosePreset, chooseVideo
       <section className="surface analysis-card">
         <div>
           <h2>기본 기준으로 시작</h2>
-          <p className="muted">팀 예시 영상에서 만든 기준으로 시작해요.</p>
+          <p className="muted">앱에서 제공하는 기준 자세로 비교를 시작해요.</p>
         </div>
         <button className="coach-button" type="button" disabled={pending} onClick={choosePreset}>
           {pending ? '저장 중…' : '기본 기준 사용'}
