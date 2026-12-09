@@ -359,3 +359,58 @@ def test_업로드부터_지난_시간을_개인화_함수에_넘긴다(client, 
     timing = db_set(set_id).result["personalization_report"]["rest_timing"]
     assert timing["elapsed_before_analysis_sec"] >= 1  # 업로드 시작부터 센 시간
     assert timing["elapsed_basis"] == "caller_elapsed_plus_analyze_set_runtime"
+
+
+# ---------- 깊이 목표 / 깊이 보정 예시 ----------
+
+
+def record_depth_goal(monkeypatch) -> dict:
+    """깊이 보정 함수(분석 쪽)를 가짜로 바꾸고, 넘겨받은 목표를 기록한다."""
+    received = {}
+
+    def fake_depth_comparison(analysis):
+        received["parallel_goal"] = analysis.get("parallel_goal")
+        received["depth_goal_deg"] = analysis.get("depth_goal_deg")
+        return {"status": "unavailable", "reason": "no_feasible_correction"}
+
+    monkeypatch.setattr(service, "depth_comparison", fake_depth_comparison)
+    return received
+
+
+def test_깊이_목표를_안_보내면_허벅지_수평을_목표로_넘긴다(client, monkeypatch):
+    received = record_depth_goal(monkeypatch)
+    headers = _auth(client)
+    session_id = start(client, headers)
+    set_id = upload(client, headers, session_id).json()["id"]
+
+    detail = client.get(f"/api/sets/{set_id}", headers=headers).json()
+    assert received == {"parallel_goal": True, "depth_goal_deg": None}
+    assert detail["analysis"]["parallel_goal"] is True
+    # 깊이 보정 함수가 돌려준 값을 그대로 저장한다
+    assert detail["analysis"]["depth_correction"]["status"] == "unavailable"
+
+
+def test_무릎_각도_목표를_보내면_그_값을_넘긴다(client, monkeypatch):
+    received = record_depth_goal(monkeypatch)
+    headers = _auth(client)
+    session_id = start(client, headers)
+    set_id = upload(client, headers, session_id, depth_goal_deg=100).json()["id"]
+
+    detail = client.get(f"/api/sets/{set_id}", headers=headers).json()
+    assert received == {"parallel_goal": None, "depth_goal_deg": 100}
+    assert detail["analysis"]["depth_goal_deg"] == 100
+
+
+def test_깊이_보정_예시만_실패하면_세트_결과는_남는다(client, monkeypatch):
+    def boom(analysis):
+        raise RuntimeError("예시 만들기 실패")
+
+    monkeypatch.setattr(service, "depth_comparison", boom)
+    headers = _auth(client)
+    session_id = start(client, headers)
+    set_id = upload(client, headers, session_id).json()["id"]
+
+    detail = client.get(f"/api/sets/{set_id}", headers=headers).json()
+    assert detail["status"] == "DONE"
+    assert detail["rep_count"] == 10 and detail["rest_sec"] is not None
+    assert detail["analysis"]["depth_correction"] == {"status": "unavailable", "reason": "failed"}

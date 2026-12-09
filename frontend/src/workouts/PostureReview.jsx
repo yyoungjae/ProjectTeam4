@@ -8,6 +8,7 @@ export default function PostureReview({ repetitions, depth, setNumber }) {
   ]
   const total = summarizeScores(items)
   const scored = items.filter(({ score }) => score !== null).length
+  const provisional = total !== null && (scored < items.length || items.some(({ partial }) => partial))
   const priorities = items
     .filter(({ score }) => score !== null && score < 100)
     .sort((left, right) => left.score - right.score)
@@ -22,9 +23,10 @@ export default function PostureReview({ repetitions, depth, setNumber }) {
           <div>
             <h1>자세 기준 달성률</h1>
             <p>총 {repetitions.length}회 · 평가 가능 {scored}/{items.length}항목</p>
+            {provisional && <p>잠정 점수</p>}
           </div>
         </header>
-        {items.map(({ label, score, note, unavailableLabel }) => (
+        {items.map(({ label, score, note, unavailableLabel, components }) => (
           <div className="posture-score-row" key={label}>
             <div>
               <strong>{label}</strong>
@@ -34,6 +36,12 @@ export default function PostureReview({ repetitions, depth, setNumber }) {
             </div>
             <div className="posture-score-track" aria-hidden="true"><i style={{ width: `${score ?? 0}%` }} /></div>
             <small>{note}</small>
+            {components?.map((component) => (
+              <div key={component.label}>
+                <small>{component.label} · {component.note}</small>
+                <span>{component.score === null ? '측정 불가' : `${Math.round(component.score)}%`}</span>
+              </div>
+            ))}
           </div>
         ))}
         {priorities.length > 0 && (
