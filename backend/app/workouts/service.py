@@ -131,6 +131,15 @@ def _seconds_since(started_at: datetime) -> float:
     return max(0.0, (datetime.now(timezone.utc) - started_at).total_seconds())
 
 
+def _depth_correction_or_unavailable(set_id: int, analysis: dict) -> dict:
+    """깊이 보정 예시(분석 쪽 함수)를 붙인다. 이것만 실패하면 세트 결과는 살리고 '없음'으로 둔다."""
+    try:
+        return depth_comparison(analysis)
+    except Exception:
+        logger.exception("세트 %s 깊이 보정 예시 만들기 실패", set_id)
+        return {"status": "unavailable", "reason": "failed"}
+
+
 def process_set(set_id: int) -> None:
     """[백그라운드] 세트 하나를 분석한다.
 
@@ -177,7 +186,7 @@ def process_set(set_id: int) -> None:
                 analysis["parallel_goal"] = True
             else:
                 analysis["depth_goal_deg"] = goal
-            analysis["depth_correction"] = depth_comparison(analysis)
+            analysis["depth_correction"] = _depth_correction_or_unavailable(set_id, analysis)
             workout_set.analysis = analysis
             workout_set.result = {
                 "verdict": verdict,
@@ -195,6 +204,7 @@ def process_set(set_id: int) -> None:
             logger.exception("세트 %s 분석 실패", set_id)
             db.rollback()
             workout_set.status = "FAILED"
+            workout_set.analysis = None  # 업로드 때 넣어 둔 깊이 목표가 결과처럼 남지 않게 비운다
             # 분석 쪽에서 error_code 를 단 예외를 던지면 그 코드를 쓴다 (예: 사람이 안 보임)
             workout_set.error_code = getattr(exc, "error_code", "ANALYSIS_FAILED")
             db.commit()
