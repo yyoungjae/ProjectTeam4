@@ -104,9 +104,15 @@ def analyze(video_path: str) -> dict:
         torso_reps = calculate_rep_torso_features(assessment_frames, torso_frames, attempts)
         combined = merge_rep_features(knee_reps, torso_reps)
 
+        display_ids = {candidate_id: number for number, candidate_id in enumerate(accepted_ids, 1)}
+        for assessment in assessments:
+            assessment["rep_id"] = display_ids[assessment["rep_id"]]
+            assessment["bottom_skeleton"]["rep_id"] = assessment["rep_id"]
+
         reps = []
         for row in combined.loc[:, list(_REP_FIELDS)].to_dict(orient="records"):
             rep = {key: _json_number(value) for key, value in row.items()}
+            rep["rep_id"] = display_ids[rep["rep_id"]]
             # The backend's existing judge reads rep_no.
             rep["rep_no"] = rep["rep_id"]
             reps.append(rep)

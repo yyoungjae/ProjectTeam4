@@ -4,7 +4,7 @@ import { summarizeConsistency } from './consistency.js'
 import PostureReview from './PostureReview.jsx'
 import DepthComparison from './DepthComparison.jsx'
 import { depthGoalStatus, describeSideAngles } from './postureScore.js'
-import { baselineMedians, captureWarningMessage, compareWithBaseline, firstFeedback } from './report.js'
+import { baselineMedians, captureWarningMessage, compareWithBaseline, firstFeedback, improvementPoints } from './report.js'
 
 // Matches MIN_REPS_FOR_TREND in the personalization algorithm.
 const minRepsForTrend = 4
@@ -254,7 +254,7 @@ function RestCountdown({ seconds, uploadedAt, deadlineMs }) {
   )
 }
 
-export default function SetResultScreen({ result, setNumber, baseline }) {
+export default function SetResultScreen({ result, setNumber, baseline, loadCorrectionFrame }) {
   const { reps, feedback, personalization_report: personalization } = result
   const isBaselineSet = baseline?.set_id != null && String(baseline.set_id) === String(result.set_id)
 
@@ -298,7 +298,6 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
   const captureWarning = result.verdict?.capture_warning || Boolean(personalization?.capture_warnings?.length)
   const comparisons = compareWithBaseline(reps, comparisonValues)
   const showComparison = !captureWarning && comparisons.length > 0
-  const needsCaptureMessage = captureWarning && tip?.metric !== 'recording_setup'
   const basicPosture = Array.isArray(result.analysis?.basic_posture) ? result.analysis.basic_posture : []
   const measuredDepths = basicPosture.map((rep) => rep.knee_flexion_deg).filter(Number.isFinite)
   const depthGoal = result.analysis?.depth_goal_deg
@@ -308,6 +307,8 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
   const goalValue = (rep) => parallelGoal ? rep.side_view?.thigh_below_horizontal_deg : rep.knee_flexion_deg
   const goalThreshold = parallelGoal ? 0 : depthGoal
   const goalStatus = (rep) => depthGoalStatus(goalValue(rep), goalThreshold, parallelGoal)
+  const improvement = improvementPoints(reps, basicPosture, goalStatus)
+  const needsCaptureMessage = captureWarning && (improvement.length > 0 || tip?.metric !== 'recording_setup')
   const goalStatuses = hasDepthGoal ? basicPosture.map(goalStatus) : []
   const reachedDepthGoal = goalStatuses.filter((status) => status === '도달').length
   const evaluatedDepth = reachedDepthGoal + goalStatuses.filter((status) => status === '미달').length
@@ -346,11 +347,21 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
         <h1 className="result-rep-count">{numberLabel(result.rep_count ?? (reps.length || null), '회')}</h1>
       )}
 
-      <DepthComparison key={result.set_id} comparison={result.analysis?.depth_correction} />
+      <DepthComparison key={result.set_id} setId={result.set_id} loadFrame={loadCorrectionFrame}
+        comparison={result.analysis?.depth_correction} />
 
       <section className="surface analysis-card result-feedback">
         <ResultHeading icon="feedback">이번 세트의 피드백</ResultHeading>
-        {tip ? (
+        {improvement.length > 0 ? (
+          <div>
+            <p className="muted">개선 포인트 {improvement.length}개</p>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {improvement.map(({ icon, text }) => (
+                <li key={text}><span aria-hidden="true" style={{ color: '#946016', marginInlineEnd: '.55em' }}>{icon}</span>{text}</li>
+              ))}
+            </ul>
+          </div>
+        ) : tip ? (
           <div>
             <strong>{tip.title}</strong>
             {tip.message && <p className="muted report-help">{tip.message}</p>}

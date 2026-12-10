@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import './depth-comparison.css'
 
 const RULER_STEPS = 50
@@ -93,16 +93,37 @@ function PersonFigure({ figure, className, upperDone = false, lowerDone = false 
   )
 }
 
-export default function DepthComparison({ comparison }) {
+export default function DepthComparison({ comparison, setId, loadFrame }) {
   const sliderId = useId()
   const [showLargest, setShowLargest] = useState(false)
   const [step, setStep] = useState(0)
+  const [videoMode, setVideoMode] = useState(true)
+  const [preview, setPreview] = useState(null)
   const display = useMemo(() => comparisonFigures(comparison), [comparison])
+  const selected = (showLargest && comparison?.largest_gap) || comparison?.representative
+  const repId = selected?.rep_id
+  useEffect(() => {
+    if (!videoMode || !loadFrame || repId == null || setId == null) return
+    const controller = new AbortController()
+    let url
+    setPreview(null)
+    loadFrame(setId, repId, controller.signal).then((blob) => {
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(blob)
+      setPreview({ repId, url })
+    }).catch(() => {
+      if (!controller.signal.aborted) setPreview({ repId })
+    })
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [videoMode, loadFrame, repId, setId])
   if (!comparison) return null
   if (comparison.status !== 'available') {
     return <p className="muted">이 세트에서 표시할 자세 조정 예시가 없어요.</p>
   }
-  const example = showLargest && comparison.largest_gap ? comparison.largest_gap : comparison.representative
+  const example = selected
   const { keyframes } = example
   const stages = example.stages ?? [{ type: 'depth', start: 0, end: keyframes.length - 1 }]
   const upper = stages.find(({ type }) => type === 'upper')
@@ -126,8 +147,13 @@ export default function DepthComparison({ comparison }) {
   const angles = measurePose(frame.joints)
   const gridId = `${sliderId}-grid`
   const goal = comparison.goal === 'parallel' ? '허벅지 수평 목표' : `최소 무릎 굴곡 ${comparison.target_deg}°`
-  const { poses, left, top, width, height } = display
+  const { poses } = display
   const { original: originalFigure, frames: figures } = poses[showLargest && comparison.largest_gap ? 1 : 0]
+  const videoUrl = videoMode && preview?.repId === repId ? preview.url : null
+  const { source } = example
+  const { left, top, width, height } = videoUrl
+    ? { left: 0, top: 0, width: source.image_width, height: source.image_height }
+    : display
 
   function select(largest) {
     setShowLargest(largest)
@@ -137,7 +163,18 @@ export default function DepthComparison({ comparison }) {
   return (
     <section className="surface analysis-card depth-comparison">
       <h2>나의 자세와 조정 예시</h2>
-      <p>{example.rep_id}회차 · {example.depth_gap_deg == null
+      {loadFrame && (
+        <div className="depth-comparison-choices">
+          <button type="button" aria-pressed={videoMode} onClick={() => setVideoMode(true)}>영상 위 비교</button>
+          <button type="button" aria-pressed={!videoMode} onClick={() => setVideoMode(false)}>골격만 보기</button>
+        </div>
+      )}
+      {videoMode && loadFrame && !videoUrl && (
+        <p role="status">{preview?.repId === repId
+          ? '영상 프레임을 불러올 수 없어 골격을 표시해요.'
+          : '최저점 영상 프레임을 불러오는 중이에요.'}</p>
+      )}
+      <p>{example.rep_id}회차{Number.isFinite(source.timestamp_ms) && ` · 영상 ${(source.timestamp_ms / 1000).toFixed(2)}초`} · {example.depth_gap_deg == null
         ? '몸통 기울기 연습 목표 45°'
         : `${goal} · 목표까지 ${example.depth_gap_deg.toFixed(1)}°`}</p>
       {comparison.largest_gap && (
@@ -156,9 +193,10 @@ export default function DepthComparison({ comparison }) {
             <path d="M 0 32 V 0 H 32" fill="none" stroke="currentColor" strokeOpacity=".13" />
           </pattern>
         </defs>
-        <rect x={left} y={top} width={width} height={height} fill={`url(#${gridId})`} />
-        <PersonFigure figure={originalFigure} className="depth-comparison-original" />
-        <PersonFigure figure={figures[frameIndex]} className="depth-comparison-moving"
+        {videoUrl ? <image href={videoUrl} width={width} height={height} />
+          : <rect x={left} y={top} width={width} height={height} fill={`url(#${gridId})`} />}
+        <PersonFigure figure={videoUrl ? describeFigure(source.joints) : originalFigure} className="depth-comparison-original" />
+        <PersonFigure figure={videoUrl ? describeFigure(frame.joints) : figures[frameIndex]} className="depth-comparison-moving"
           lowerDone={Boolean(lower && step >= boundary)} upperDone={Boolean(upper && step === RULER_STEPS)} />
       </svg>
       <p className="depth-legend">머리와 팔은 자세 비교를 돕는 그림이에요.</p>

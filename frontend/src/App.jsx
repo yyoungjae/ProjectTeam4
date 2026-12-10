@@ -574,6 +574,7 @@ function App() {
 
         {screen === 'result' && result && (
           <SetResultScreen
+            loadCorrectionFrame={api.correctionFrame}
             result={result}
             baseline={baseline}
             setNumber={setNumber}

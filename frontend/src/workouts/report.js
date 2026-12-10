@@ -70,3 +70,33 @@ export function mostFrequentFeedback(sets) {
 
   return [...counts.values()].sort((left, right) => right.count - left.count)[0]
 }
+
+export function improvementPoints(reps, posture, goalStatus) {
+  const points = []
+  const middle = Math.ceil(posture.length / 2)
+  const firstHalf = posture.slice(0, middle).map((rep) => rep.knee_flexion_deg).filter(Number.isFinite)
+  const secondHalf = posture.slice(middle).map((rep) => rep.knee_flexion_deg).filter(Number.isFinite)
+  const depthDifference = median(firstHalf) - median(secondHalf)
+  if (firstHalf.length >= 2 && secondHalf.length >= 2 && depthDifference >= 3) {
+    points.push({ icon: '↘', text: `후반부 무릎 굴곡이 초반보다 약 ${Math.round(depthDifference)}° 줄었어요.` })
+  } else {
+    const missed = posture.filter((rep) => goalStatus(rep) === '미달')
+    if (missed.length) {
+      points.push({ icon: '↘', text: `깊이 목표에 ${missed.length}회 미달했어요 (${missed.map((rep) => rep.rep_id).join('·')}회차).` })
+    }
+  }
+
+  const last = reps.at(-1)?.ascent_duration_sec
+  const earlier = reps.slice(0, -1).map((rep) => rep.ascent_duration_sec)
+    .filter((seconds) => Number.isFinite(seconds) && seconds > 0)
+  const difference = last - median(earlier)
+  if (earlier.length >= 3 && Number.isFinite(last) && difference >= 0.3) {
+    points.push({ icon: '◷', text: `마지막 반복의 상승은 ${last.toFixed(2)}초로, 이전 반복의 중앙값보다 ${difference.toFixed(2)}초 길었어요.` })
+  }
+
+  const wobble = posture.filter((rep) => rep.side_view?.trunk_stability?.status === 'review')
+  if (wobble.length) {
+    points.push({ icon: '∿', text: `${wobble.map((rep) => rep.rep_id).join('·')}회차에서 상체 흔들림 후보가 감지됐어요.` })
+  }
+  return points
+}

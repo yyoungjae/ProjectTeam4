@@ -76,6 +76,9 @@ export function createWorkoutApi(request) {
     }),
     setStatus: (id, signal) => request('/sets/' + pathId(id) + '/status', { signal }),
     setResult: (id, signal) => request('/sets/' + pathId(id), { signal }),
+    correctionFrame: (id, repId, signal) => request(
+      '/sets/' + pathId(id) + '/correction-frame/' + pathId(repId), { signal, image: true },
+    ),
     endSession: (id, signal) => request('/sessions/' + pathId(id) + '/end', { method: 'PATCH', signal }),
   }
 }

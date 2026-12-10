@@ -2,7 +2,8 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import Response
 
 from app.core.deps import CurrentUser, DbSession
 from app.workouts import service
@@ -52,6 +53,31 @@ def get_set_status(set_id: int, user: CurrentUser, db: DbSession):
 @router.get("/api/sets/{set_id}", response_model=SetDetailResponse)
 def get_set(set_id: int, user: CurrentUser, db: DbSession):
     return service.get_set(db, user, set_id)
+
+
+@router.get("/api/sets/{set_id}/correction-frame/{rep_id}")
+def get_correction_frame(set_id: int, rep_id: int, user: CurrentUser, db: DbSession):
+    workout_set = service.get_set(db, user, set_id)
+    comparison = (workout_set.analysis or {}).get("depth_correction") or {}
+    source = next((example["source"] for key in ("representative", "largest_gap")
+                   if (example := comparison.get(key)) and example["rep_id"] == rep_id), None)
+    if source is None or not workout_set.video_path:
+        raise HTTPException(status_code=404)
+
+    import cv2
+
+    capture = cv2.VideoCapture(workout_set.video_path)
+    try:
+        positioned = capture.set(cv2.CAP_PROP_POS_FRAMES, source["frame"])
+        ok, frame = capture.read() if positioned else (False, None)
+    finally:
+        capture.release()
+    if not ok or frame.shape[:2] != (source["image_height"], source["image_width"]):
+        raise HTTPException(status_code=404)
+    ok, jpeg = cv2.imencode(".jpg", frame)
+    if not ok:
+        raise HTTPException(status_code=404)
+    return Response(jpeg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @router.post(
