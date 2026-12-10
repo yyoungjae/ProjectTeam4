@@ -78,11 +78,11 @@ export function improvementPoints(reps, posture, goalStatus) {
   const secondHalf = posture.slice(middle).map((rep) => rep.knee_flexion_deg).filter(Number.isFinite)
   const depthDifference = median(firstHalf) - median(secondHalf)
   if (firstHalf.length >= 2 && secondHalf.length >= 2 && depthDifference >= 3) {
-    points.push({ icon: '↘', text: `후반부 무릎 굴곡이 초반보다 약 ${Math.round(depthDifference)}° 줄었어요.` })
+    points.push({ icon: '↘', metric: 'depth', repIds: posture.slice(middle).filter((rep) => Number.isFinite(rep.knee_flexion_deg) && rep.knee_flexion_deg <= median(firstHalf) - 3).map((rep) => rep.rep_id), text: '세트 후반으로 갈수록 초반보다 얕게 앉았어요. 다음 세트에서는 마지막까지 비슷한 깊이를 유지해 보세요.' })
   } else {
     const missed = posture.filter((rep) => goalStatus(rep) === '미달')
     if (missed.length) {
-      points.push({ icon: '↘', text: `깊이 목표에 ${missed.length}회 미달했어요 (${missed.map((rep) => rep.rep_id).join('·')}회차).` })
+      points.push({ icon: '↘', metric: 'depth', repIds: missed.map((rep) => rep.rep_id), text: '몇몇 반복에서 목표 깊이까지 내려가지 못했어요. 내려갈 때 목표 깊이에 닿았는지 확인하고 올라와 보세요.' })
     }
   }
 
@@ -91,12 +91,12 @@ export function improvementPoints(reps, posture, goalStatus) {
     .filter((seconds) => Number.isFinite(seconds) && seconds > 0)
   const difference = last - median(earlier)
   if (earlier.length >= 3 && Number.isFinite(last) && difference >= 0.3) {
-    points.push({ icon: '◷', text: `마지막 반복의 상승은 ${last.toFixed(2)}초로, 이전 반복의 중앙값보다 ${difference.toFixed(2)}초 길었어요.` })
+    points.push({ icon: '◷', metric: 'ascent', repIds: [reps.at(-1).rep_index].filter((id) => id != null), text: '마지막 반복에서 앞선 반복보다 천천히 일어났어요. 같은 속도가 목표였다면 마지막까지 일정한 리듬으로 올라와 보세요.' })
   }
 
   const wobble = posture.filter((rep) => rep.side_view?.trunk_stability?.status === 'review')
   if (wobble.length) {
-    points.push({ icon: '∿', text: `${wobble.map((rep) => rep.rep_id).join('·')}회차에서 상체 흔들림 후보가 감지됐어요.` })
+    points.push({ icon: '∿', metric: 'trunk', repIds: wobble.map((rep) => rep.rep_id), text: '몸통이 앞뒤로 흔들린 것으로 보이는 구간이 있어요. 가장 낮은 지점에서 일어나는 동작을 부드럽게 이어가 보세요.' })
   }
   return points
 }

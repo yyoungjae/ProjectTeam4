@@ -58,6 +58,7 @@ function App() {
   const [previewUrl, setPreviewUrl] = useState('')
   const [videoState, setVideoState] = useState('empty')
   const [videoError, setVideoError] = useState('')
+  const [practiceFocus, setPracticeFocus] = useState('depth')
   const [depthGoal, setDepthGoal] = useState('parallel')
   const [depthGoalAvailable, setDepthGoalAvailable] = useState(false)
   const [effort, setEffort] = useState(null)
@@ -284,6 +285,7 @@ function App() {
 
   function enterSet(number) {
     clearSetInputs()
+    if (number === 1) setPracticeFocus('depth')
     setSetNumber(number)
     go('input')
   }
@@ -353,6 +355,7 @@ function App() {
         await createWorkoutSession()
         setCalibrating(false)
         setResult(null)
+        setDepthGoal('parallel')
         enterSet(1)
         return
       }
@@ -388,6 +391,7 @@ function App() {
     if (rpe == null || !canAnalyzeVideo) return
     const goal = depthGoalAvailable && !calibrating ? depthGoal : ''
     analyzeSet({ video, rpe, parallel_goal: goal === 'parallel',
+      practice_focus: !calibrating && !demo && setNumber > 1 ? practiceFocus : undefined,
       depth_goal_deg: goal && goal !== 'parallel' ? Number(goal) : undefined })
   }
 
@@ -555,6 +559,9 @@ function App() {
             videoState={videoState}
             setVideoState={setVideoState}
             videoError={videoError}
+            practiceFocus={practiceFocus}
+            setPracticeFocus={setPracticeFocus}
+            showPracticeFocus={!demo && setNumber > 1}
             depthGoal={depthGoal}
             setDepthGoal={setDepthGoal}
             depthGoalAvailable={depthGoalAvailable}
@@ -665,6 +672,9 @@ function App() {
         <footer className="action-bar action-bar--split">
           <button className="coach-button coach-button--secondary" type="button" disabled={pending} onClick={endWorkout}>{pending ? '처리 중…' : '운동 종료'}</button>
           <button className="coach-button" type="button" disabled={pending || isSessionEnded(active)} onClick={() => {
+            setPracticeFocus(result.analysis?.practice_focus ?? 'depth')
+            const goal = result.analysis?.depth_goal_deg
+            setDepthGoal(result.analysis?.parallel_goal || !Number.isFinite(goal) ? 'parallel' : String(goal))
             enterSet((result?.set_number ?? setNumber) + 1)
           }}>다음 세트</button>
         </footer>
