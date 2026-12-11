@@ -17,7 +17,7 @@ from .src.rep_torso_features import calculate_rep_torso_features
 from .src.squat_detection import analyze_file
 from .src.torso_analysis import calculate_torso_frames
 from .src.basic_posture import evaluate_depth, measure_side_frames, measure_side_rep
-from .src.squat_candidate import is_squat_candidate
+from .src.squat_candidate import squat_completion_frame
 from .src.bottom_skeleton import extract_bottom_skeletons
 
 
@@ -75,13 +75,26 @@ def analyze(video_path: str) -> dict:
         detection, attempts, _ = analyze_file(knees_path)
         landmarks = pd.read_csv(landmarks_path)
         side_frames = measure_side_frames(landmarks, side)
-        accepted_ids = [
-            row["rep_id"] for row in attempts.to_dict("records")
-            if row["outcome"] in {"COMPLETED", "SHALLOW"}
-            and is_squat_candidate(row, side_frames)
-        ]
-        attempts = attempts[attempts["rep_id"].isin(accepted_ids)]
+        knees = detection.set_index("frame")["smoothed_angle"].to_dict()
+        timestamps = detection.set_index("frame")["timestamp_ms"].to_dict()
+        accepted_ids = []
         assessment_frames = detection.copy()
+        for index, row in attempts.iterrows():
+            if row["outcome"] not in {"COMPLETED", "SHALLOW"}:
+                continue
+            completion = squat_completion_frame(row, side_frames, knees)
+            if completion is None:
+                continue
+            rep_id = row["rep_id"]
+            accepted_ids.append(rep_id)
+            if completion < row["end_frame"]:
+                end_ms = timestamps[completion]
+                attempts.loc[index, ["end_frame", "end_time_ms", "duration_ms", "right_peak_angle"]] = (
+                    completion, end_ms, end_ms - row["start_time_ms"], knees[completion]
+                )
+                trailing = (assessment_frames["rep_id"] == rep_id) & (assessment_frames["frame"] > completion)
+                assessment_frames.loc[trailing, "rep_id"] = float("nan")
+        attempts = attempts[attempts["rep_id"].isin(accepted_ids)]
         assessment_frames["rep_completed"] = assessment_frames["attempt_outcome"].isin(
             ["COMPLETED", "SHALLOW"]
         )
@@ -90,9 +103,7 @@ def analyze(video_path: str) -> dict:
         if knee_reps.empty:
             raise VideoAnalysisError("NO_REPS_DETECTED", "측면 영상에서 완료된 스쿼트 반복을 확인하지 못했습니다.")
 
-        knees = detection.set_index("frame")["smoothed_angle"].to_dict()
         attempts_by_id = attempts.set_index("rep_id").to_dict("index")
-        timestamps = detection.set_index("frame")["timestamp_ms"].to_dict()
         skeletons = extract_bottom_skeletons(attempts, landmarks, side)
         for assessment in assessments:
             assessment['bottom_skeleton'] = skeletons[assessment['rep_id']]
