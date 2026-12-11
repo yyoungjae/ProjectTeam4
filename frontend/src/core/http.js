@@ -28,8 +28,8 @@ export function normalizeBaseUrl(baseUrl) {
 export function createRequest({ token = '', baseUrl = import.meta.env?.VITE_API_BASE_URL } = {}) {
   const base = normalizeBaseUrl(baseUrl)
 
-  async function request(path, { method = 'GET', body, auth = true, signal } = {}) {
-    const headers = { Accept: 'application/json' }
+  async function request(path, { method = 'GET', body, auth = true, signal, image = false } = {}) {
+    const headers = { Accept: image ? 'image/jpeg' : 'application/json' }
 
     if (auth && token) headers.Authorization = 'Bearer ' + token
 
@@ -53,6 +53,9 @@ export function createRequest({ token = '', baseUrl = import.meta.env?.VITE_API_
     }
 
     if (response.status === 204) return null
+    if (image && response.ok && response.headers.get('content-type')?.startsWith('image/jpeg')) {
+      return response.blob()
+    }
 
     let raw
     try {

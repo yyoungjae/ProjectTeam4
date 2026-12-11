@@ -4,7 +4,7 @@ import { summarizeConsistency } from './consistency.js'
 import PostureReview from './PostureReview.jsx'
 import DepthComparison from './DepthComparison.jsx'
 import { depthGoalStatus, describeSideAngles } from './postureScore.js'
-import { baselineMedians, captureWarningMessage, compareWithBaseline, firstFeedback } from './report.js'
+import { baselineMedians, captureWarningMessage, compareWithBaseline, firstFeedback, improvementPoints } from './report.js'
 
 // Matches MIN_REPS_FOR_TREND in the personalization algorithm.
 const minRepsForTrend = 4
@@ -208,14 +208,14 @@ function RepetitionTable({ reps, captureWarning }) {
       </div>
       <div className="report-table-scroll">
         <table className="rep-table detail-table" aria-label={`반복별 ${name} 분석`}>
-          <thead><tr><th scope="col">횟수</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
+          <thead><tr><th scope="col">회차</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
           <tbody>{reps.map((rep, index) => (
             <tr key={rep.rep_index ?? index}>
               <th scope="row">{rep.rep_index ?? index + 1}회</th>
               {metrics.map(({ key, unit, digits }) => {
                 const value = key === 'quality_status' ? qualityLabels[rep[key]]
                   : Number.isFinite(rep[key]) && numberLabel(rep[key], unit, digits)
-                return <td key={key}>{value || <small className="muted">측정되지 않음</small>}</td>
+                return <td key={key}>{value || <span className="muted" aria-label="측정값 없음">—</span>}</td>
               })}
             </tr>
           ))}</tbody>
@@ -254,7 +254,7 @@ function RestCountdown({ seconds, uploadedAt, deadlineMs }) {
   )
 }
 
-export default function SetResultScreen({ result, setNumber, baseline }) {
+export default function SetResultScreen({ result, setNumber, baseline, loadCorrectionFrame }) {
   const { reps, feedback, personalization_report: personalization } = result
   const isBaselineSet = baseline?.set_id != null && String(baseline.set_id) === String(result.set_id)
 
@@ -298,7 +298,6 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
   const captureWarning = result.verdict?.capture_warning || Boolean(personalization?.capture_warnings?.length)
   const comparisons = compareWithBaseline(reps, comparisonValues)
   const showComparison = !captureWarning && comparisons.length > 0
-  const needsCaptureMessage = captureWarning && tip?.metric !== 'recording_setup'
   const basicPosture = Array.isArray(result.analysis?.basic_posture) ? result.analysis.basic_posture : []
   const measuredDepths = basicPosture.map((rep) => rep.knee_flexion_deg).filter(Number.isFinite)
   const depthGoal = result.analysis?.depth_goal_deg
@@ -308,12 +307,33 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
   const goalValue = (rep) => parallelGoal ? rep.side_view?.thigh_below_horizontal_deg : rep.knee_flexion_deg
   const goalThreshold = parallelGoal ? 0 : depthGoal
   const goalStatus = (rep) => depthGoalStatus(goalValue(rep), goalThreshold, parallelGoal)
+  const improvement = improvementPoints(reps, basicPosture, goalStatus)
+  const needsCaptureMessage = captureWarning && (improvement.length > 0 || tip?.metric !== 'recording_setup')
   const goalStatuses = hasDepthGoal ? basicPosture.map(goalStatus) : []
   const reachedDepthGoal = goalStatuses.filter((status) => status === '도달').length
   const evaluatedDepth = reachedDepthGoal + goalStatuses.filter((status) => status === '미달').length
   const borderlineDepth = goalStatuses.filter((status) => status === '수평 경계').length
   const missingDepth = goalStatuses.filter((status) => status === '측정 불가').length
   const depthScore = evaluatedDepth ? Math.round(100 * reachedDepthGoal / evaluatedDepth) : null
+  const previousDepth = result.analysis?.previous_depth
+  const stabilityFocus = result.analysis?.practice_focus === 'trunk_stability'
+  const stabilityCounts = (items) => {
+    const statuses = items.map((rep) => rep.side_view?.trunk_stability?.status)
+    const flagged = statuses.filter((status) => status === 'review').length
+    const evaluated = flagged + statuses.filter((status) => status === 'not_observed').length
+    return { flagged, evaluated, withheld: items.length - evaluated,
+      rate: evaluated ? Math.round(100 * flagged / evaluated) : null }
+  }
+  const beforeStability = stabilityCounts(previousDepth?.reps ?? [])
+  const currentStability = stabilityCounts(basicPosture)
+  const previousParallel = previousDepth?.parallel_goal === true || !Number.isFinite(previousDepth?.depth_goal_deg)
+  const sameGoal = previousDepth && parallelGoal === previousParallel &&
+    (parallelGoal || depthGoal === previousDepth.depth_goal_deg)
+  const previousStatuses = sameGoal ? (previousDepth.reps ?? []).map(goalStatus) : []
+  const previousReached = previousStatuses.filter((status) => status === '도달').length
+  const previousEvaluated = previousReached + previousStatuses.filter((status) => status === '미달').length
+  const previousScore = previousEvaluated ? Math.round(100 * previousReached / previousEvaluated) : null
+  const depthChange = depthScore !== null && previousScore !== null ? depthScore - previousScore : null
   const strategySummary = Object.entries({ neutral: '중간', hip_bias: '고관절 쪽', knee_bias: '무릎 쪽' })
     .map(([key, label]) => [label, basicPosture.filter((rep) => rep.side_view?.strategy === key).length])
     .filter(([, count]) => count > 0).map(([label, count]) => `${label} ${count}회`).join(' · ')
@@ -346,11 +366,45 @@ export default function SetResultScreen({ result, setNumber, baseline }) {
         <h1 className="result-rep-count">{numberLabel(result.rep_count ?? (reps.length || null), '회')}</h1>
       )}
 
-      <DepthComparison key={result.set_id} comparison={result.analysis?.depth_correction} />
+      {previousDepth && (
+        <section className="surface analysis-card">
+          <h2>직전 세트와 비교 · {stabilityFocus ? '상체 흔들림 줄이기' : '목표 깊이 유지'}</h2>
+          {stabilityFocus ? (
+            <>
+              {[beforeStability, currentStability].map(({ flagged, evaluated, withheld, rate }, index) => (
+                <p key={index}>{index === 0 ? `${previousDepth.set_no}세트` : '이번 세트'} ·
+                  {rate === null ? ' 판독 가능한 반복 없음' : ` 흔들림 후보 ${flagged}/${evaluated}회 (${rate}%)`}
+                  {withheld > 0 && ` · 판독 보류 ${withheld}회`}
+                </p>
+              ))}
+              <strong>{beforeStability.rate === null || currentStability.rate === null
+                ? '비교 보류'
+                : currentStability.rate === beforeStability.rate ? '비율 변화 없음'
+                  : `흔들림 후보 비율 ${Math.abs(currentStability.rate - beforeStability.rate)}%p ${currentStability.rate < beforeStability.rate ? '감소' : '증가'}`}</strong>
+            </>
+          ) : !sameGoal ? <p>깊이 목표가 달라 달성률 차이를 비교하지 않아요.</p>
+            : depthChange === null ? <p>두 세트에서 비교할 수 있는 깊이 측정값이 부족해요.</p>
+              : <p>{previousDepth.set_no}세트 {previousReached}/{previousEvaluated}회 ({previousScore}%) → 이번 세트 {reachedDepthGoal}/{evaluatedDepth}회 ({depthScore}%)
+                {' · '}<strong>{depthChange === 0 ? '변화 없음' : `${Math.abs(depthChange)}%p ${depthChange > 0 ? '증가' : '감소'}`}</strong></p>}
+        </section>
+      )}
+
+      <DepthComparison key={result.set_id} setId={result.set_id} loadFrame={loadCorrectionFrame}
+        comparison={result.analysis?.depth_correction} />
 
       <section className="surface analysis-card result-feedback">
         <ResultHeading icon="feedback">이번 세트의 피드백</ResultHeading>
-        {tip ? (
+        {improvement.length > 0 ? (
+          <div>
+            <p className="muted">개선 포인트 {improvement.length}개</p>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {improvement.map(({ icon, text }) => (
+                <li key={text}><span aria-hidden="true" style={{ color: '#946016', marginInlineEnd: '.55em' }}>{icon}</span>{text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : tip ? (
           <div>
             <strong>{tip.title}</strong>
             {tip.message && <p className="muted report-help">{tip.message}</p>}

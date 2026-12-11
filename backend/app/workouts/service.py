@@ -94,6 +94,7 @@ def create_set(
     *,
     depth_goal_deg: int | None = None,
     parallel_goal: bool = False,
+    practice_focus: str = "depth",
 ) -> WorkoutSet:
     """영상을 저장하고 세트를 PENDING 으로 만든다. 분석은 router 가 백그라운드로 따로 돌린다.
 
@@ -118,6 +119,7 @@ def create_set(
             workout_set.analysis = {"parallel_goal": True}
         else:
             workout_set.analysis = {"depth_goal_deg": depth_goal_deg}
+        workout_set.analysis = {**workout_set.analysis, "practice_focus": practice_focus}
         return workout_repository.save_set(db, workout_set)
     except Exception:
         storage.delete_video(video_path)  # DB 저장이 실패하면 영상도 지운다
@@ -181,11 +183,36 @@ def process_set(set_id: int) -> None:
             )
             report = rec.pop("personalization_report")
 
+            analysis["practice_focus"] = (workout_set.analysis or {}).get("practice_focus", "depth")
             goal = (workout_set.analysis or {}).get("depth_goal_deg")
             if goal is None or (workout_set.analysis or {}).get("parallel_goal") is True:
                 analysis["parallel_goal"] = True
             else:
                 analysis["depth_goal_deg"] = goal
+            previous = max(
+                (item for item in workout_set.session.sets
+                 if item.status == "DONE" and item.set_no < workout_set.set_no),
+                key=lambda item: item.set_no,
+                default=None,
+            )
+            if previous is not None:
+                previous_analysis = previous.analysis or {}
+                analysis["previous_depth"] = {
+                    "set_id": previous.id,
+                    "set_no": previous.set_no,
+                    "depth_goal_deg": previous_analysis.get("depth_goal_deg"),
+                    "parallel_goal": previous_analysis.get("parallel_goal") is True,
+                    "reps": [
+                        {
+                            "knee_flexion_deg": rep.get("knee_flexion_deg"),
+                            "side_view": {
+                                "thigh_below_horizontal_deg": (rep.get("side_view") or {}).get("thigh_below_horizontal_deg"),
+                                "trunk_stability": {"status": ((rep.get("side_view") or {}).get("trunk_stability") or {}).get("status")},
+                            },
+                        }
+                        for rep in previous_analysis.get("basic_posture", [])
+                    ],
+                }
             analysis["depth_correction"] = _depth_correction_or_unavailable(set_id, analysis)
             workout_set.analysis = analysis
             workout_set.result = {

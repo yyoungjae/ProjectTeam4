@@ -23,7 +23,7 @@ export function validateVideo(video) {
   }
 }
 
-function createSetFormData({ video, rpe, target_reps = DEFAULT_TARGET_REPS, depth_goal_deg, parallel_goal } = {}) {
+function createSetFormData({ video, rpe, target_reps = DEFAULT_TARGET_REPS, depth_goal_deg, parallel_goal, practice_focus } = {}) {
   validateVideo(video)
   const numericRpe = Number(rpe)
   if (!Number.isInteger(numericRpe) || numericRpe < 1 || numericRpe > MAX_RPE) {
@@ -41,6 +41,7 @@ function createSetFormData({ video, rpe, target_reps = DEFAULT_TARGET_REPS, dept
   formData.append('target_reps', String(targetReps))
   if (depth_goal_deg != null) formData.append('depth_goal_deg', String(depth_goal_deg))
   if (parallel_goal) formData.append('parallel_goal', 'true')
+  if (practice_focus) formData.append('practice_focus', practice_focus)
   return formData
 }
 
@@ -76,6 +77,9 @@ export function createWorkoutApi(request) {
     }),
     setStatus: (id, signal) => request('/sets/' + pathId(id) + '/status', { signal }),
     setResult: (id, signal) => request('/sets/' + pathId(id), { signal }),
+    correctionFrame: (id, repId, signal) => request(
+      '/sets/' + pathId(id) + '/correction-frame/' + pathId(repId), { signal, image: true },
+    ),
     endSession: (id, signal) => request('/sessions/' + pathId(id) + '/end', { method: 'PATCH', signal }),
   }
 }

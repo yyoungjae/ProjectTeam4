@@ -16,6 +16,9 @@ export default function SetInputScreen({
   videoError,
   depthGoal,
   setDepthGoal,
+  practiceFocus,
+  setPracticeFocus,
+  showPracticeFocus,
   depthGoalAvailable,
   effort,
   setEffort,
@@ -60,8 +63,19 @@ export default function SetInputScreen({
           {videoState === 'server-check' && <p className="preview-message" role="status">브라우저에서 미리 볼 수 없어요. 파일은 선택되어 있습니다.</p>}
           {videoError && <p className="notice notice--error" role="alert">{videoError}</p>}
         </div>
+        {!calibrating && showPracticeFocus && (
+          <section className="surface depth-goal">
+            <label htmlFor="practice-focus">이번 과제</label>
+            <select id="practice-focus" value={practiceFocus} disabled={pending}
+              onChange={(event) => setPracticeFocus(event.target.value)}>
+              <option value="depth">목표 깊이 유지</option>
+              <option value="trunk_stability">상체 흔들림 줄이기</option>
+            </select>
+          </section>
+        )}
         {!calibrating && depthGoalAvailable && (
           <section className="surface depth-goal">
+            {!showPracticeFocus && setNumber > 1 && <p><strong>이번 과제 · 목표 깊이 유지</strong></p>}
             <label htmlFor="depth-goal">깊이 목표</label>
             <select id="depth-goal" aria-describedby="depth-goal-help" value={depthGoal} disabled={pending}
               onChange={(event) => setDepthGoal(event.target.value)}>

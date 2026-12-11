@@ -1,8 +1,9 @@
 """운동 세션 + 세트 API. 경로는 Notion 명세 기준."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import Response
 
 from app.core.deps import CurrentUser, DbSession
 from app.workouts import service
@@ -54,6 +55,35 @@ def get_set(set_id: int, user: CurrentUser, db: DbSession):
     return service.get_set(db, user, set_id)
 
 
+@router.get("/api/sets/{set_id}/correction-frame/{rep_id}")
+def get_correction_frame(set_id: int, rep_id: int, user: CurrentUser, db: DbSession):
+    workout_set = service.get_set(db, user, set_id)
+    comparison = (workout_set.analysis or {}).get("depth_correction") or {}
+    source = next((example["source"] for key in ("representative", "largest_gap")
+                   if (example := comparison.get(key)) and example["rep_id"] == rep_id), None)
+    if source is None:
+        source = next((rep.get("bottom_skeleton")
+                       for rep in (workout_set.analysis or {}).get("basic_posture", [])
+                       if rep.get("rep_id") == rep_id), None)
+    if not source or source.get("status") != "measured" or not workout_set.video_path:
+        raise HTTPException(status_code=404)
+
+    import cv2
+
+    capture = cv2.VideoCapture(workout_set.video_path)
+    try:
+        positioned = capture.set(cv2.CAP_PROP_POS_FRAMES, source["frame"])
+        ok, frame = capture.read() if positioned else (False, None)
+    finally:
+        capture.release()
+    if not ok or frame.shape[:2] != (source["image_height"], source["image_width"]):
+        raise HTTPException(status_code=404)
+    ok, jpeg = cv2.imencode(".jpg", frame)
+    if not ok:
+        raise HTTPException(status_code=404)
+    return Response(jpeg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
 @router.post(
     "/api/sessions/{session_id}/sets",
     response_model=SetUploadResponse,
@@ -71,11 +101,12 @@ def upload_set(
     rpe: Annotated[int, Form(ge=1, le=10)],
     depth_goal_deg: Annotated[int | None, Form(ge=1, le=180)] = None,
     parallel_goal: Annotated[bool, Form()] = False,
+    practice_focus: Annotated[Literal["depth", "trunk_stability"], Form()] = "depth",
 ):
     started_at = getattr(request.state, "started_at", None)  # 업로드 시작 시각 (미들웨어)
     workout_set = service.create_set(
         db, user, session_id, video, target_reps, rpe, started_at,
-        depth_goal_deg=depth_goal_deg, parallel_goal=parallel_goal,
+        depth_goal_deg=depth_goal_deg, parallel_goal=parallel_goal, practice_focus=practice_focus,
     )
     background_tasks.add_task(service.process_set, workout_set.id)  # 응답을 보낸 뒤에 실행됨
     return workout_set
