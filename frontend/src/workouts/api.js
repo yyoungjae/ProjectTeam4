@@ -45,19 +45,23 @@ function createSetFormData({ video, rpe, target_reps = DEFAULT_TARGET_REPS, dept
   return formData
 }
 
-export async function supportsDepthGoal(signal, baseUrl = import.meta.env?.VITE_API_BASE_URL) {
+export async function getSetUploadCapabilities(signal, baseUrl = import.meta.env?.VITE_API_BASE_URL) {
+  const unsupported = { depthGoal: false, practiceFocus: false }
   const schemaUrl = normalizeBaseUrl(baseUrl).replace(/\/api$/, '') + '/openapi.json'
   try {
     const response = await fetch(schemaUrl, { signal })
-    if (!response.ok) return false
+    if (!response.ok) return unsupported
     const schema = await response.json()
     const body = schema.paths?.['/api/sessions/{session_id}/sets']?.post?.requestBody
       ?.content?.['multipart/form-data']?.schema
     const refName = body?.$ref?.split('/').at(-1)
     const properties = body?.properties ?? schema.components?.schemas?.[refName]?.properties
-    return Boolean(properties?.depth_goal_deg && properties?.parallel_goal)
+    return {
+      depthGoal: Boolean(properties?.depth_goal_deg && properties?.parallel_goal),
+      practiceFocus: Boolean(properties?.practice_focus),
+    }
   } catch {
-    return false
+    return unsupported
   }
 }
 

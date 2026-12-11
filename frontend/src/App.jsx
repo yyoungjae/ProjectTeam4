@@ -12,7 +12,7 @@ import SetResultScreen from './workouts/SetResultScreen.jsx'
 import WorkoutSummaryScreen from './workouts/WorkoutSummaryScreen.jsx'
 import WorkoutHistoryScreen from './workouts/WorkoutHistoryScreen.jsx'
 import ProfileScreen from './users/ProfileScreen.jsx'
-import { supportsDepthGoal, validateVideo } from './workouts/api.js'
+import { getSetUploadCapabilities, validateVideo } from './workouts/api.js'
 import { DEFAULT_RPE, effortLevels } from './workouts/constants.js'
 import { normalizeSetResult } from './workouts/result.js'
 import { getSessionId, getSetId, getSets, isFailed, isReady, isSessionEnded, statusOf } from './workouts/session.js'
@@ -20,6 +20,9 @@ import './App.css'
 
 const tokenKey = 'formfit-access-token'
 const calibrationSessionKey = 'formfit-calibration-session'
+const calibrationRecordKey = (id) => `formfit-baseline-only-session:${id}`
+const isBaselineOnlySession = (session) => localStorage.getItem(calibrationRecordKey(getSessionId(session))) === '1'
+const isCompletedWorkout = (session) => isSessionEnded(session) && !isBaselineOnlySession(session)
 const noSquatRepsMessage = '완료된 스쿼트 동작을 찾지 못했어요. 선 자세부터 다시 일어설 때까지 전부 보이게 촬영해 주세요.'
 const analysisErrorMessages = {
   VIDEO_UNREADABLE: '영상을 읽을 수 없어요. 재생되는 영상으로 다시 올려 주세요.',
@@ -30,10 +33,16 @@ const analysisErrorMessages = {
   ANALYZER_UNAVAILABLE: '서버의 자세 분석 모델을 불러오지 못했어요. 서버 설정을 확인해 주세요.',
   ANALYSIS_FAILED: '서버에서 영상 분석을 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
 }
+const settingsIcon = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+    <path d="M9.8 2.5h4.4l.7 3 1.6.9 2.9-1 2.2 3.8-2.2 2v1.6l2.2 2-2.2 3.8-2.9-1-1.6.9-.7 3H9.8l-.7-3-1.6-.9-2.9 1-2.2-3.8 2.2-2v-1.6l-2.2-2 2.2-3.8 2.9 1 1.6-.9z" />
+    <circle cx="12" cy="12" r="3.1" />
+  </svg>
+)
 const tabs = [
   ['home', '⌂', '홈'],
   ['history', '▥', '기록'],
-  ['profile', '◎', '내 정보'],
+  ['profile', settingsIcon, '설정'],
 ]
 
 function App() {
@@ -59,6 +68,7 @@ function App() {
   const [videoState, setVideoState] = useState('empty')
   const [videoError, setVideoError] = useState('')
   const [practiceFocus, setPracticeFocus] = useState('depth')
+  const [practiceFocusAvailable, setPracticeFocusAvailable] = useState(false)
   const [depthGoal, setDepthGoal] = useState('parallel')
   const [depthGoalAvailable, setDepthGoalAvailable] = useState(false)
   const [effort, setEffort] = useState(null)
@@ -69,11 +79,12 @@ function App() {
   const [pollRetry, setPollRetry] = useState(0)
   const [result, setResult] = useState(null)
   const [summary, setSummary] = useState(null)
-  const [summaryBack, setSummaryBack] = useState('home')
+  const [summaryOrigin, setSummaryOrigin] = useState('home')
   const main = useRef(null)
   const fileInput = useRef(null)
   const api = useMemo(() => demoApi ?? createApi({ token }), [demoApi, token])
   const demo = demoApi !== null
+  const showPracticeFocus = practiceFocusAvailable && !demo && !calibrating && setNumber > 1
 
   function go(next) {
     setActionError('')
@@ -96,6 +107,7 @@ function App() {
     setBaseline(null)
     setCalibrating(false)
     setDepthGoalAvailable(false)
+    setPracticeFocusAvailable(false)
     setSummary(null)
     setResult(null)
     setSetId(null)
@@ -119,8 +131,10 @@ function App() {
   useEffect(() => {
     if (!token) return
     const controller = new AbortController()
-    supportsDepthGoal(controller.signal).then((available) => {
-      if (!controller.signal.aborted) setDepthGoalAvailable(available)
+    getSetUploadCapabilities(controller.signal).then(({ depthGoal, practiceFocus }) => {
+      if (controller.signal.aborted) return
+      setDepthGoalAvailable(depthGoal)
+      setPracticeFocusAvailable(practiceFocus)
     })
     return () => controller.abort()
   }, [token])
@@ -163,7 +177,7 @@ function App() {
           api.sessions({ signal }),
         ],
         history: () => [api.sessions({ signal })],
-        profile: () => [api.me(signal), api.baseline(signal)],
+        profile: () => [api.me(signal)],
       }
       const replies = await Promise.allSettled(requests[screen]())
       if (signal.aborted) return
@@ -177,12 +191,11 @@ function App() {
       if (screen === 'home') {
         setActive(fromField(value(0), 'session') ?? null)
         setBaseline(fromField(value(1), 'baseline') ?? null)
-        setHistory(listFrom(value(2), 'sessions').filter(isSessionEnded))
+        setHistory(listFrom(value(2), 'sessions').filter(isCompletedWorkout))
       } else if (screen === 'history') {
-        setHistory(listFrom(value(0), 'sessions').filter(isSessionEnded))
+        setHistory(listFrom(value(0), 'sessions').filter(isCompletedWorkout))
       } else {
         setProfile(fromField(value(0), 'user') ?? null)
-        setBaseline(fromField(value(1), 'baseline') ?? null)
       }
       const failed = replies.find((item) => item.status === 'rejected')
       if (failed) setPageError(failed.reason.message || '데이터를 불러오지 못했어요.')
@@ -348,6 +361,24 @@ function App() {
     return session
   }
 
+  async function returnFromBaseline() {
+    if (isBaselineOnlySession(active) && !isSessionEnded(active)) {
+      try {
+        await api.endSession(getSessionId(active))
+      } catch (error) {
+        if (error.code !== 'SESSION_ALREADY_ENDED') throw error
+      }
+    }
+    sessionStorage.removeItem(calibrationSessionKey)
+    setCalibrating(false)
+    setActive(null)
+    setResult(null)
+    setSetId(null)
+    clearSetInputs()
+    go('home')
+    if (screen === 'home') setReload((value) => value + 1)
+  }
+
   function startWorkout() {
     perform(async () => {
       const id = getSessionId(active)
@@ -365,8 +396,13 @@ function App() {
       const latest = sets.at(-1)
       setActive({ ...active, ...details, session_id: id })
       setResult(null)
-      const calibrationSession = sessionStorage.getItem(calibrationSessionKey) === String(id)
+      const baselineOnly = isBaselineOnlySession(details)
+      const calibrationSession = baselineOnly || sessionStorage.getItem(calibrationSessionKey) === String(id)
       const latestIsBaseline = baseline?.set_id != null && String(getSetId(latest)) === String(baseline.set_id)
+      if (latestIsBaseline && baselineOnly) {
+        await returnFromBaseline()
+        return
+      }
       if (latestIsBaseline) {
         sessionStorage.removeItem(calibrationSessionKey)
         setCalibrating(false)
@@ -391,13 +427,15 @@ function App() {
     if (rpe == null || !canAnalyzeVideo) return
     const goal = depthGoalAvailable && !calibrating ? depthGoal : ''
     analyzeSet({ video, rpe, parallel_goal: goal === 'parallel',
-      practice_focus: !calibrating && !demo && setNumber > 1 ? practiceFocus : undefined,
+      practice_focus: showPracticeFocus ? practiceFocus : undefined,
       depth_goal_deg: goal && goal !== 'parallel' ? Number(goal) : undefined })
   }
 
   function analyzeSet(payload) {
     perform(async () => {
-      const session = calibrating && getSessionId(active) == null ? await createWorkoutSession() : active
+      const needsCalibrationSession = calibrating && getSessionId(active) == null
+      const session = needsCalibrationSession ? await createWorkoutSession() : active
+      if (needsCalibrationSession) localStorage.setItem(calibrationRecordKey(getSessionId(session)), '1')
       if (calibrating) sessionStorage.setItem(calibrationSessionKey, String(getSessionId(session)))
       const response = unwrap(await api.uploadSet(getSessionId(session), payload))
       const data = response?.set ?? response
@@ -423,7 +461,7 @@ function App() {
       const response = unwrap(await api.session(id))
       setSummary(response?.session ?? response)
       setActive(null)
-      setSummaryBack('home')
+      setSummaryOrigin('complete')
       go('summary')
     }, '운동 요약을 불러오지 못했어요.')
   }
@@ -432,7 +470,7 @@ function App() {
     perform(async () => {
       const response = unwrap(await api.session(id))
       setSummary(response?.session ?? response)
-      setSummaryBack(screen)
+      setSummaryOrigin(screen)
       go('summary')
     }, '운동 기록을 불러오지 못했어요.')
   }
@@ -464,7 +502,7 @@ function App() {
   function rebuildBaseline() {
     perform(async () => {
       const completed = listFrom(await api.sessions(), 'sessions')
-        .find((item) => isSessionEnded(item) && item.set_count > 0)
+        .find((item) => isCompletedWorkout(item) && item.set_count > 0)
       if (!completed || getSessionId(completed) == null) throw new Error('개인 기준으로 사용할 운동을 먼저 완료해 주세요.')
       const response = unwrap(await api.session(getSessionId(completed)))
       const set = getSets(response?.session ?? response)
@@ -534,6 +572,7 @@ function App() {
             startWorkout={startWorkout}
             active={active}
             baseline={baseline}
+            rebuildBaseline={rebuildBaseline}
             go={go}
             history={history}
             openWorkout={openWorkout}
@@ -561,7 +600,7 @@ function App() {
             videoError={videoError}
             practiceFocus={practiceFocus}
             setPracticeFocus={setPracticeFocus}
-            showPracticeFocus={!demo && setNumber > 1}
+            showPracticeFocus={showPracticeFocus}
             depthGoal={depthGoal}
             setDepthGoal={setDepthGoal}
             depthGoalAvailable={depthGoalAvailable}
@@ -591,7 +630,7 @@ function App() {
         {screen === 'summary' && (
           <WorkoutSummaryScreen
             summary={summary}
-            summaryBack={summaryBack}
+            isWorkoutComplete={summaryOrigin === 'complete'}
             loadSetResult={api.setResult}
           />
         )}
@@ -613,9 +652,6 @@ function App() {
             saveProfile={saveProfile}
             saveVideoPreference={saveVideoPreference}
             nickname={nickname}
-            baseline={baseline}
-            loading={loading}
-            rebuildBaseline={rebuildBaseline}
             showGuide={showGuide}
             setShowGuide={setShowGuide}
             logout={demo ? undefined : logout}
@@ -659,7 +695,8 @@ function App() {
       {screen === 'result' && baselineResult && (
         <footer className="action-bar">
           {savedBaseline ? (
-            <button className="coach-button" type="button" disabled={pending} onClick={startWorkout}>운동 시작!</button>
+            <button className="coach-button" type="button" disabled={pending}
+              onClick={() => perform(returnFromBaseline, '홈으로 돌아가지 못했어요. 다시 시도해 주세요.')}>운동 시작!</button>
           ) : (
             <button className="coach-button" type="button" disabled={pending || isSessionEnded(active)} onClick={() => {
               setCalibrating(true)
@@ -681,7 +718,9 @@ function App() {
       )}
       {screen === 'summary' && (
         <footer className="action-bar">
-          <button className="coach-button" type="button" onClick={() => go(summaryBack)}>{summaryBack === 'history' ? '기록으로' : '홈으로'}</button>
+          <button className="coach-button" type="button" onClick={() => go(summaryOrigin === 'history' ? 'history' : 'home')}>
+            {summaryOrigin === 'history' ? '기록으로' : '홈으로'}
+          </button>
         </footer>
       )}
       {screen === 'delete-account' && (

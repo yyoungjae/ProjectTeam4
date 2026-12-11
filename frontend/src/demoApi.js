@@ -1,14 +1,10 @@
 import { ApiError } from './core/http.js'
 import { baselineMedians, baselineMetrics, median } from './workouts/report.js'
+import sampleDepthComparison from './workouts/sampleDepthComparison.json'
 import sampleSetResult from './workouts/sampleSetResult.json'
 
 const analysisDuration = 1500
 const sampleChangeScores = [12, 18, 24]
-const samplePosture = sampleSetResult.reps.map((rep) => ({
-  rep_id: rep.rep_id,
-  knee_flexion_deg: 180 - rep.min_knee_angle,
-  side_view: { trunk_lean_deg: rep.bottom_torso_angle },
-}))
 
 function setStatus({ uploadedAt }, now) {
   const elapsed = now - uploadedAt
@@ -58,6 +54,27 @@ export function createDemoApi() {
 
   function addSet(session, { rpe, depth_goal_deg, parallel_goal = true }, uploadedAt) {
     const index = session.sets.length
+    const reps = sampleSetResult.reps.map((rep, repIndex) => {
+      if (session !== activeSession || index % 2 !== 0 || repIndex < 6) return rep
+      const torso = 48 + (repIndex - 6) * 3
+      return { ...rep, bottom_torso_angle: torso, max_torso_angle: torso + 2 }
+    })
+    const samplePosture = reps.map((rep, repIndex) => ({
+      rep_id: rep.rep_id,
+      knee_flexion_deg: 180 - rep.min_knee_angle,
+      side_view: {
+        trunk_lean_deg: rep.bottom_torso_angle,
+        ...(session === activeSession && {
+          thigh_below_horizontal_deg: index % 2 === 1 && repIndex >= 6 ? (repIndex === 8 ? -12 : -7) : 6,
+        }),
+      },
+    }))
+    let comparison
+    if (session === activeSession) {
+      if (index % 2 === 0) comparison = sampleDepthComparison.upper
+      else if (parallel_goal || depth_goal_deg == null) comparison = sampleDepthComparison.depth
+      else comparison = { status: 'unavailable' }
+    }
     const setId = `${session.id}-set-${index + 1}`
     const report = sampleSetResult.personalization_report
     const reference = baseline.source === 'preset' ? report.baseline : {
@@ -68,13 +85,14 @@ export function createDemoApi() {
       uploadedAt,
       result: {
         ...sampleSetResult,
+        reps,
         set_id: setId,
         set_no: index + 1,
         set_number: index + 1,
         rpe,
         created_at: new Date(uploadedAt).toISOString(),
         change_score: baseline.source === 'preset' ? null : sampleChangeScores[index % sampleChangeScores.length],
-        analysis: { basic_posture: samplePosture, depth_goal_deg, parallel_goal },
+        analysis: { basic_posture: samplePosture, depth_goal_deg, parallel_goal, depth_correction: comparison },
         personalization_report: { ...report, baseline: reference, baseline_profile: baseline.source === 'preset' ? 'default_profile' : 'user_profile' },
       },
     }

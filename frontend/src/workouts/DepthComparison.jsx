@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import './depth-comparison.css'
+import PersonFigure from './PersonFigure.jsx'
+import { ResultHeading } from './ResultHeading.jsx'
+import { describeFigure } from './figureGeometry.js'
 
 const RULER_STEPS = 50
 
@@ -16,17 +18,6 @@ function measurePose({ shoulder, hip, knee, ankle }) {
     trunk: Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y) * 180 / Math.PI,
     knee: Math.atan2(Math.abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180 / Math.PI,
   }
-}
-
-function describeFigure(joints) {
-  const { shoulder, hip, knee, ankle } = joints
-  const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y)
-  const facing = Math.sign((joints.toe?.x ?? shoulder.x) - ankle.x) || Math.sign(knee.x - hip.x) || 1
-  const toe = joints.toe ?? { x: ankle.x + facing * torso * .32, y: ankle.y + torso * .07 }
-  const head = { x: shoulder.x + (shoulder.x - hip.x) * .24, y: shoulder.y + (shoulder.y - hip.y) * .34 }
-  const elbow = { x: shoulder.x + facing * torso * .30, y: shoulder.y + torso * .24 }
-  const hand = { x: elbow.x + facing * torso * .35, y: elbow.y - torso * .12 }
-  return { shoulder, hip, knee, ankle, toe, head, elbow, hand, torso }
 }
 
 const segments = [['knee', 'ankle'], ['hip', 'knee'], ['shoulder', 'hip'], ['toe', 'ankle']]
@@ -54,43 +45,27 @@ function comparisonFigures(comparison) {
       const scale = distance ? lengths[child] / distance : 0
       aligned[child] = { x: aligned[parent].x + dx * scale, y: aligned[parent].y + dy * scale }
     }
-    return describeFigure(aligned)
+    return describeFigure(aligned, facing)
   }
 
   const poses = examples.map(({ source, keyframes }) => {
-    const facing = Math.sign(source.joints.knee.x - source.joints.hip.x) || 1
-    return { original: align(source.joints, facing), frames: keyframes.map(({ joints }) => align(joints, facing)) }
+    const { knee, hip, shoulder } = source.joints
+    // Keep the arms facing forward even if the detected toe points back or straight down.
+    const facing = Math.sign(knee.x - hip.x) || Math.sign(shoulder.x - hip.x) || 1
+    return {
+      facing,
+      original: align(source.joints, facing),
+      frames: keyframes.map(({ joints }) => align(joints, facing)),
+    }
   })
   const points = poses.flatMap(({ original, frames }) =>
-    [original, ...frames].flatMap(({ torso, ...joints }) => Object.values(joints)))
+    [original, ...frames].flatMap(({ torso: _torso, ...joints }) => Object.values(joints)))
   const padding = lengths.shoulder * .24
   const xs = points.map(({ x }) => x)
   const ys = points.map(({ y }) => y)
   const left = Math.min(...xs) - padding
   const top = Math.min(...ys) - padding
   return { poses, left, top, width: Math.max(...xs) + padding - left, height: Math.max(...ys) + padding - top }
-}
-
-function PersonFigure({ figure, className, upperDone = false, lowerDone = false }) {
-  const { shoulder, hip, knee, ankle, toe, head, elbow, hand, torso } = figure
-  const segments = [
-    [shoulder, elbow, .12, 'arm'], [elbow, hand, .10, 'arm'],
-    [shoulder, hip, .27, 'torso'], [hip, knee, .19, 'thigh'],
-    [knee, ankle, .14, 'shin'], [ankle, toe, .11, 'foot'],
-  ]
-  return (
-    <g className={className} data-upper-done={upperDone} data-lower-done={lowerDone}>
-      {segments.map(([from, to, width, name], index) => (
-        <line key={index} className={`depth-person-${name}`} x1={from.x} y1={from.y}
-          x2={to.x} y2={to.y} strokeWidth={torso * width} />
-      ))}
-      <circle className="depth-person-head" cx={head.x} cy={head.y} r={torso * .16} />
-      {[shoulder, hip, knee, ankle].map(({ x, y }, index) => (
-        <circle className="depth-person-joint" key={index} cx={x} cy={y}
-          r={torso * .035} vectorEffect="non-scaling-stroke" />
-      ))}
-    </g>
-  )
 }
 
 export default function DepthComparison({ comparison, setId, loadFrame }) {
@@ -100,30 +75,33 @@ export default function DepthComparison({ comparison, setId, loadFrame }) {
   const [videoMode, setVideoMode] = useState(true)
   const [preview, setPreview] = useState(null)
   const display = useMemo(() => comparisonFigures(comparison), [comparison])
-  const selected = (showLargest && comparison?.largest_gap) || comparison?.representative
-  const repId = selected?.rep_id
+  const example = (showLargest && comparison?.largest_gap) || comparison?.representative
+  const repId = example?.rep_id
+  const source = example?.source
+  const canLoadFrame = Boolean(loadFrame && comparison?.status === 'available' &&
+    setId != null && repId != null && source?.image_width > 0 && source?.image_height > 0)
+
   useEffect(() => {
-    if (!videoMode || !loadFrame || repId == null || setId == null) return
+    if (!canLoadFrame || !videoMode) return
     const controller = new AbortController()
     let url
-    setPreview(null)
-    loadFrame(setId, repId, controller.signal).then((blob) => {
+    loadFrame(setId, repId, controller.signal).then(blob => {
       if (controller.signal.aborted) return
       url = URL.createObjectURL(blob)
       setPreview({ repId, url })
     }).catch(() => {
-      if (!controller.signal.aborted) setPreview({ repId })
+      if (!controller.signal.aborted) setPreview({ repId, url: null })
     })
     return () => {
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [videoMode, loadFrame, repId, setId])
+  }, [canLoadFrame, loadFrame, repId, setId, videoMode])
+
   if (!comparison) return null
   if (comparison.status !== 'available') {
     return <p className="muted">이 세트에서 표시할 자세 조정 예시가 없어요.</p>
   }
-  const example = selected
   const { keyframes } = example
   const stages = example.stages ?? [{ type: 'depth', start: 0, end: keyframes.length - 1 }]
   const upper = stages.find(({ type }) => type === 'upper')
@@ -138,6 +116,8 @@ export default function DepthComparison({ comparison, setId, loadFrame }) {
     : lower ? RULER_STEPS : 0
   const stageAt = (index) => lower && (!upper || index <= boundary) ? lower : upper
   const stage = stageAt(step)
+  const upperDone = !upper || step === RULER_STEPS
+  const lowerDone = !lower || step >= boundary
   const stageLabel = stage.type === 'upper' ? '상체 기울기' : '하체 깊이'
   const firstTick = stage === upper ? boundary : 0
   const lastTick = stage === lower ? boundary : RULER_STEPS
@@ -148,33 +128,28 @@ export default function DepthComparison({ comparison, setId, loadFrame }) {
   const gridId = `${sliderId}-grid`
   const goal = comparison.goal === 'parallel' ? '허벅지 수평 목표' : `최소 무릎 굴곡 ${comparison.target_deg}°`
   const { poses } = display
-  const { original: originalFigure, frames: figures } = poses[showLargest && comparison.largest_gap ? 1 : 0]
-  const videoUrl = videoMode && preview?.repId === repId ? preview.url : null
-  const { source } = example
+  const { facing, original: originalFigure, frames: figures } = poses[showLargest && comparison.largest_gap ? 1 : 0]
+  const videoUrl = canLoadFrame && videoMode && preview?.repId === repId ? preview.url : null
   const { left, top, width, height } = videoUrl
     ? { left: 0, top: 0, width: source.image_width, height: source.image_height }
     : display
 
   function select(largest) {
+    const nextRepId = (largest ? comparison.largest_gap : comparison.representative).rep_id
+    if (nextRepId !== repId) setPreview(null)
     setShowLargest(largest)
     setStep(0)
   }
 
+  function selectVideoMode(showVideo) {
+    if (videoMode !== showVideo) setPreview(null)
+    setVideoMode(showVideo)
+  }
+
   return (
     <section className="surface analysis-card depth-comparison">
-      <h2>나의 자세와 조정 예시</h2>
-      {loadFrame && (
-        <div className="depth-comparison-choices">
-          <button type="button" aria-pressed={videoMode} onClick={() => setVideoMode(true)}>영상 위 비교</button>
-          <button type="button" aria-pressed={!videoMode} onClick={() => setVideoMode(false)}>골격만 보기</button>
-        </div>
-      )}
-      {videoMode && loadFrame && !videoUrl && (
-        <p role="status">{preview?.repId === repId
-          ? '영상 프레임을 불러올 수 없어 골격을 표시해요.'
-          : '최저점 영상 프레임을 불러오는 중이에요.'}</p>
-      )}
-      <p>{example.rep_id}회차{Number.isFinite(source.timestamp_ms) && ` · 영상 ${(source.timestamp_ms / 1000).toFixed(2)}초`} · {example.depth_gap_deg == null
+      <ResultHeading icon="target">나의 자세와 조정 예시</ResultHeading>
+      <p>{repId}회차{videoUrl && Number.isFinite(source.timestamp_ms) && ` · 영상 ${(source.timestamp_ms / 1000).toFixed(2)}초`} · {example.depth_gap_deg == null
         ? '몸통 기울기 연습 목표 45°'
         : `${goal} · 목표까지 ${example.depth_gap_deg.toFixed(1)}°`}</p>
       {comparison.largest_gap && (
@@ -183,11 +158,22 @@ export default function DepthComparison({ comparison, setId, loadFrame }) {
           <button type="button" aria-pressed={showLargest} onClick={() => select(true)}>깊이 차이가 가장 큰 반복</button>
         </div>
       )}
+      {canLoadFrame && (
+        <div className="depth-comparison-choices depth-jump">
+          <button type="button" aria-pressed={videoMode} onClick={() => selectVideoMode(true)}>영상 위 비교</button>
+          <button type="button" aria-pressed={!videoMode} onClick={() => selectVideoMode(false)}>골격만 보기</button>
+        </div>
+      )}
+      {canLoadFrame && videoMode && !videoUrl && (
+        <p className="muted" role="status">{preview?.repId === repId
+          ? '영상 프레임을 불러올 수 없어 골격을 표시해요.'
+          : '최저점 영상 프레임을 불러오는 중이에요.'}</p>
+      )}
       <div className="depth-stage-meta">
         <span>교정 단계</span><strong>{stageLabel}</strong>
       </div>
       <svg className="depth-stage" viewBox={`${left} ${top} ${width} ${height}`} role="img"
-        aria-label="측면 인체 그림으로 보는 실제 최저점과 자세 조정 예시">
+        aria-label={videoUrl ? '원본 영상 위에 표시한 최저점 자세와 조정 예시' : '측면 인체 그림으로 보는 실제 최저점과 자세 조정 예시'}>
         <defs>
           <pattern id={gridId} width="32" height="32" patternUnits="userSpaceOnUse">
             <path d="M 0 32 V 0 H 32" fill="none" stroke="currentColor" strokeOpacity=".13" />
@@ -195,16 +181,18 @@ export default function DepthComparison({ comparison, setId, loadFrame }) {
         </defs>
         {videoUrl ? <image href={videoUrl} width={width} height={height} />
           : <rect x={left} y={top} width={width} height={height} fill={`url(#${gridId})`} />}
-        <PersonFigure figure={videoUrl ? describeFigure(source.joints) : originalFigure} className="depth-comparison-original" />
-        <PersonFigure figure={videoUrl ? describeFigure(frame.joints) : figures[frameIndex]} className="depth-comparison-moving"
-          lowerDone={Boolean(lower && step >= boundary)} upperDone={Boolean(upper && step === RULER_STEPS)} />
+        <PersonFigure figure={videoUrl ? describeFigure(source.joints, facing) : originalFigure} className="depth-comparison-original" />
+        <PersonFigure figure={videoUrl ? describeFigure(frame.joints, facing) : figures[frameIndex]} className="depth-comparison-moving"
+          lowerDone={lowerDone} upperDone={upperDone} />
       </svg>
-      <p className="depth-legend">머리와 팔은 자세 비교를 돕는 그림이에요.</p>
-      <label className="depth-progress" htmlFor={sliderId}>교정 진행률 <strong>{percent}%</strong></label>
+      <label className="depth-progress" htmlFor={sliderId}>
+        <span>교정 진행률</span>
+        <strong aria-hidden="true">{percent}%</strong>
+      </label>
       <div className="depth-ruler">
         <div className="depth-ticks" aria-hidden="true">
           {Array.from({ length: RULER_STEPS + 1 }, (_, index) => (
-            <i key={index} className={stageAt(index).type === 'upper' ? 'is-upper' : undefined}
+            <i key={index} data-reached={index <= step}
               data-current={index === step ? 'true' : undefined} />
           ))}
         </div>

@@ -53,7 +53,10 @@ export function createRequest({ token = '', baseUrl = import.meta.env?.VITE_API_
     }
 
     if (response.status === 204) return null
-    if (image && response.ok && response.headers.get('content-type')?.startsWith('image/jpeg')) {
+    if (image && response.ok) {
+      if (!response.headers.get('content-type')?.startsWith('image/jpeg')) {
+        throw new ApiError('서버가 영상 프레임을 보내지 않았어요.', { status: response.status, code: 'INVALID_IMAGE' })
+      }
       return response.blob()
     }
 

@@ -1,9 +1,5 @@
 # frontend (React + Vite)
 
-**앱 주소**
-https://silver-narwhal-ac6244.netlify.app
-
-
 ## 실행 (Windows)
 
 프로젝트 루트에서 터미널을 실행한다.

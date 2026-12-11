@@ -1,0 +1,141 @@
+{
+  "upper": {
+    "status": "available",
+    "type": "posture_2d_example",
+    "segment_lengths": {
+      "knee": 74,
+      "hip": 90,
+      "shoulder": 95
+    },
+    "goal": "parallel",
+    "target_deg": 4,
+    "eligible_rep_count": 3,
+    "representative": {
+      "rep_id": 8,
+      "depth_gap_deg": null,
+      "source": {
+        "joints": {
+          "ankle": {
+            "x": 207.8162,
+            "y": 321.6348
+          },
+          "knee": {
+            "x": 240,
+            "y": 255
+          },
+          "hip": {
+            "x": 150.493,
+            "y": 264.4076
+          },
+          "shoulder": {
+            "x": 224.3219,
+            "y": 204.6221
+          }
+        }
+      },
+      "stages": [
+        {
+          "type": "upper",
+          "start": 0,
+          "end": 4
+        }
+      ],
+      "keyframes": [
+        {"progress":0,"joints":{"ankle":{"x":207.8162,"y":321.6348},"knee":{"x":240,"y":255},"hip":{"x":150.493,"y":264.4076},"shoulder":{"x":224.3219,"y":204.6221}}},
+        {"progress":0.25,"joints":{"ankle":{"x":207.8162,"y":321.6348},"knee":{"x":240,"y":255},"hip":{"x":150.493,"y":264.4076},"shoulder":{"x":222.7316,"y":202.71}}},
+        {"progress":0.5,"joints":{"ankle":{"x":207.8162,"y":321.6348},"knee":{"x":240,"y":255},"hip":{"x":150.493,"y":264.4076},"shoulder":{"x":221.0918,"y":200.8402}}},
+        {"progress":0.75,"joints":{"ankle":{"x":207.8162,"y":321.6348},"knee":{"x":240,"y":255},"hip":{"x":150.493,"y":264.4076},"shoulder":{"x":219.4036,"y":199.0139}}},
+        {"progress":1,"joints":{"ankle":{"x":207.8162,"y":321.6348},"knee":{"x":240,"y":255},"hip":{"x":150.493,"y":264.4076},"shoulder":{"x":217.6682,"y":197.2324}}}
+      ]
+    },
+    "largest_gap": null
+  },
+  "depth": {
+    "status": "available",
+    "type": "posture_2d_example",
+    "segment_lengths": {
+      "knee": 74,
+      "hip": 90,
+      "shoulder": 95
+    },
+    "goal": "parallel",
+    "target_deg": 4,
+    "eligible_rep_count": 3,
+    "representative": {
+      "rep_id": 7,
+      "depth_gap_deg": 7,
+      "source": {
+        "joints": {
+          "ankle": {
+            "x": 188.679,
+            "y": 308.3118
+          },
+          "knee": {
+            "x": 240,
+            "y": 255
+          },
+          "hip": {
+            "x": 150.6708,
+            "y": 244.0318
+          },
+          "shoulder": {
+            "x": 207.6975,
+            "y": 168.0518
+          }
+        }
+      },
+      "stages": [
+        {
+          "type": "depth",
+          "start": 0,
+          "end": 4
+        }
+      ],
+      "keyframes": [
+        {"progress":0,"joints":{"ankle":{"x":188.679,"y":308.3118},"knee":{"x":240,"y":255},"hip":{"x":150.6708,"y":244.0318},"shoulder":{"x":207.6975,"y":168.0518}}},
+        {"progress":0.25,"joints":{"ankle":{"x":188.679,"y":308.3118},"knee":{"x":240,"y":255},"hip":{"x":150.2331,"y":248.5261},"shoulder":{"x":207.2598,"y":172.5461}}},
+        {"progress":0.5,"joints":{"ankle":{"x":188.679,"y":308.3118},"knee":{"x":240,"y":255},"hip":{"x":150.0214,"y":253.0367},"shoulder":{"x":207.0481,"y":177.0567}}},
+        {"progress":0.75,"joints":{"ankle":{"x":188.679,"y":308.3118},"knee":{"x":240,"y":255},"hip":{"x":150.0362,"y":257.5522},"shoulder":{"x":207.0629,"y":181.5722}}},
+        {"progress":1,"joints":{"ankle":{"x":188.679,"y":308.3118},"knee":{"x":240,"y":255},"hip":{"x":150.2774,"y":262.0613},"shoulder":{"x":207.3041,"y":186.0813}}}
+      ]
+    },
+    "largest_gap": {
+      "rep_id": 9,
+      "depth_gap_deg": 12,
+      "source": {
+        "joints": {
+          "ankle": {
+            "x": 188.1143,
+            "y": 307.7624
+          },
+          "knee": {
+            "x": 240,
+            "y": 255
+          },
+          "hip": {
+            "x": 151.9667,
+            "y": 236.2879
+          },
+          "shoulder": {
+            "x": 205.8436,
+            "y": 158.0429
+          }
+        }
+      },
+      "stages": [
+        {
+          "type": "depth",
+          "start": 0,
+          "end": 4
+        }
+      ],
+      "keyframes": [
+        {"progress":0,"joints":{"ankle":{"x":188.1143,"y":307.7624},"knee":{"x":240,"y":255},"hip":{"x":151.9667,"y":236.2879},"shoulder":{"x":205.8436,"y":158.0429}}},
+        {"progress":0.25,"joints":{"ankle":{"x":188.1143,"y":307.7624},"knee":{"x":240,"y":255},"hip":{"x":150.8488,"y":242.6689},"shoulder":{"x":204.7257,"y":164.4239}}},
+        {"progress":0.5,"joints":{"ankle":{"x":188.1143,"y":307.7624},"knee":{"x":240,"y":255},"hip":{"x":150.1927,"y":249.1137},"shoulder":{"x":204.0696,"y":170.8687}}},
+        {"progress":0.75,"joints":{"ankle":{"x":188.1143,"y":307.7624},"knee":{"x":240,"y":255},"hip":{"x":150.0019,"y":255.589},"shoulder":{"x":203.8788,"y":177.344}}},
+        {"progress":1,"joints":{"ankle":{"x":188.1143,"y":307.7624},"knee":{"x":240,"y":255},"hip":{"x":150.2774,"y":262.0613},"shoulder":{"x":204.1543,"y":183.8163}}}
+      ]
+    }
+  }
+}

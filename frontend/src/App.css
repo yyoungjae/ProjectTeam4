@@ -527,7 +527,6 @@ video {
 }
 
 .auth-form,
-.profile-actions,
 .field {
   display: grid;
   gap: 10px;
@@ -716,15 +715,10 @@ video {
   color: white;
 }
 
-.result-metrics,
 .baseline-metrics {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.baseline-metrics {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   margin-block: 9px;
 }
 
@@ -735,7 +729,6 @@ video {
   background: var(--canvas);
 }
 
-.result-metrics span,
 .baseline-metrics dt,
 .baseline-metrics span {
   display: block;
@@ -743,7 +736,10 @@ video {
   font-size: .75rem;
 }
 
-.result-metrics strong,
+.baseline-metrics .baseline-metric-label--compact {
+  font-size: 10px;
+}
+
 .baseline-metrics dd {
   margin: 2px 0 0;
   font-weight: 800;
@@ -808,17 +804,6 @@ video {
   overflow-wrap: anywhere;
 }
 
-.set-result-content .result-metrics {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-
-.set-result-content .result-metrics strong {
-  display: block;
-  font-size: .875rem;
-  line-height: 1.25;
-}
-
 .result-feedback {
   margin-bottom: 12px;
   gap: 8px;
@@ -848,6 +833,43 @@ video {
 
 .result-details[open] .result-details-chevron {
   transform: rotate(180deg);
+}
+
+.squat-motion {
+  display: block;
+  width: min(150px, 100%);
+  height: auto;
+  margin-inline: auto;
+}
+
+.squat-motion-still {
+  display: none;
+}
+
+.squat-correction {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.squat-correction figure {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  margin: 0;
+  padding: 8px;
+  background: var(--canvas);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.squat-correction figcaption {
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .squat-motion-animated { display: none; }
+  .squat-motion-still { display: inline; }
 }
 
 .result-details-body {
@@ -890,6 +912,12 @@ video {
 .result-feedback-complete {
   color: var(--blue);
   font-size: .85em;
+}
+
+.workout-summary-date {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
 }
 
 .summary-stats {
@@ -939,6 +967,10 @@ video {
   background: var(--blue);
 }
 
+.workout-summary-chart .chart-bar[data-highest="false"] {
+  background: var(--blue-light);
+}
+
 .chart-bar--warn {
   background: #c94e03;
 }
@@ -975,11 +1007,6 @@ video {
 .avatar svg {
   width: 21px;
   height: 21px;
-}
-
-.profile-actions > .text-button {
-  justify-self: center;
-  font-size: .8125rem;
 }
 
 .profile-withdraw {
@@ -1038,10 +1065,22 @@ video {
     to { transform: scaleY(1); }
   }
 
-  .coach-content:not([data-screen="login"]) > :not(.app-topline, .screen-stack, form),
-  .coach-content:not([data-screen="login"]) > :is(.screen-stack, form) > * {
+  .coach-content:not([data-screen="login"]) > :not(.app-topline, .screen-stack, form, .workout-complete-heading, .workout-complete-stats),
+  .coach-content:not([data-screen="login"]) > :is(.screen-stack, form):not(.workout-complete-details) > * {
     animation: formfit-content-in 240ms ease-out backwards;
     animation-delay: calc(var(--entry-delay, 0ms) + var(--group-delay, 0ms));
+  }
+
+  .workout-complete-stats > div {
+    animation: formfit-content-in var(--stats-duration) ease-out backwards;
+    animation-delay: calc(var(--stats-start-delay) + var(--stats-interval) * var(--stat-position, 0));
+  }
+
+  .workout-complete-stats > :nth-child(2) { --stat-position: 1; }
+  .workout-complete-stats > :nth-child(3) { --stat-position: 2; }
+
+  .workout-complete-details {
+    animation: formfit-content-in 240ms ease-out backwards;
   }
 
   .coach-content > :is(.screen-stack, form) {
@@ -1091,29 +1130,17 @@ video {
   overflow-x: auto;
 }
 
-.report-table th,
-.report-table td {
-  white-space: nowrap;
-}
-
-.report-table td {
-  font-variant-numeric: tabular-nums;
-}
-
-.consistency-table thead {
-  color: var(--ink);
-}
-
-.consistency-table thead th,
-.consistency-table td {
+.consistency-table thead th {
   vertical-align: top;
-  white-space: normal;
 }
 
-.consistency-table small {
+.consistency-summary {
   display: block;
+  margin-top: 4px;
   font-size: .75rem;
   font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .report-help {
@@ -1129,24 +1156,6 @@ video {
 }
 .depth-overview strong { color: var(--blue-text); font-size: 1.1rem; }
 .depth-overview span, .depth-overview small, .angle-note { color: var(--muted); font-size: .8125rem; }
-.depth-overview p, .posture-angles { font-size: .875rem; }
-.posture-angles label, .posture-angles dl > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.posture-angles label { align-items: center; font-weight: 700; }
-.posture-angles select {
-  padding: 5px 9px;
-  border: 1px solid var(--control-line);
-  border-radius: 8px;
-  color: var(--ink);
-  background: white;
-}
-.posture-angles dl { margin: 6px 0; }
-.posture-angles dl > div { padding: 6px 0; border-bottom: 1px solid var(--line); }
-.posture-angles dd { margin: 0; font-weight: 700; white-space: nowrap; }
 .angle-note summary { padding: 5px 0; cursor: pointer; }
 .angle-note p { margin: 4px 0; }
 .rep-switch {
@@ -1175,4 +1184,14 @@ video {
 .detail-table thead { background: var(--canvas); }
 .detail-table th, .detail-table td { padding: 8px 4px; word-break: keep-all; }
 .detail-table tr > :not(:first-child) { text-align: right; }
+.repetition-values th:not(:first-child) { min-width: 4.5rem; }
+.repetition-values td { white-space: nowrap; }
+.repetition-values th:first-child {
+  position: sticky;
+  left: 0;
+  padding-right: 8px;
+  white-space: nowrap;
+  background: white;
+}
+.repetition-values thead th:first-child { background: var(--canvas); }
 .comparison-table tbody td:nth-child(3) { font-weight: 700; color: var(--blue-text); }
