@@ -18,3 +18,7 @@ class Baseline(Base):
     values: Mapped[dict] = mapped_column(JSON)  # 항목별 중앙값 (화면 표시용 스냅샷)
     profile: Mapped[dict | None] = mapped_column(JSON, default=None)  # 개인화 기준 전체 (std 등)
     created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(timezone.utc))
+
+    @property
+    def capture_guide(self) -> dict | None:
+        return (self.profile or {}).get("capture_guide") if self.source == "video" else None

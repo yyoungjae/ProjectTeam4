@@ -1,10 +1,12 @@
 import { useRef } from 'react'
+import CaptureGuide from './CaptureGuide.jsx'
 import { effortLevels, VIDEO_EXTENSIONS, VIDEO_FORMAT_LABEL, VIDEO_LIMIT_MB } from './constants.js'
 
 export default function SetInputScreen({
   pending,
   onBack,
   calibrating,
+  captureGuide,
   setNumber,
   handleAnalyze,
   video,
@@ -39,6 +41,7 @@ export default function SetInputScreen({
             <li>몸 전체가 보이게 옆에서 촬영하세요.</li>
             <li>{VIDEO_FORMAT_LABEL}, {VIDEO_LIMIT_MB}MB 이하</li>
           </ul>
+          {!calibrating && captureGuide && <CaptureGuide guide={captureGuide} />}
         </section>
         <div className="video-panel">
           <label className="video-picker">

@@ -35,13 +35,16 @@ def save_baseline(db: Session, user: User, req: BaselineCreateRequest) -> Baseli
         # 남의 세트는 없는 것처럼 404 (세트 조회 API 와 같은 규칙)
         if workout_session is None or workout_session.user_id != user.id:
             raise AppError(ErrorCode.NOT_FOUND)
-        reps = (workout_set.analysis or {}).get("reps") or []
+        analysis = workout_set.analysis or {}
+        reps = analysis.get("reps") or []
         if workout_set.status != "DONE" or not reps:
             raise AppError(ErrorCode.BASELINE_SET_REQUIRED)
         try:
             profile = to_jsonable(algorithm.build_baseline_from_reps(reps))
         except ValueError:  # 쓸 수 있는 렙이 하나도 없음
             raise AppError(ErrorCode.BASELINE_SET_REQUIRED)
+        if analysis.get("capture_guide"):
+            profile["capture_guide"] = analysis["capture_guide"]
         source, set_id = "video", workout_set.id
 
     baseline = baseline_repository.find_by_user(db, user.id) or Baseline(user_id=user.id)

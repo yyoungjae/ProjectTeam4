@@ -587,6 +587,7 @@ function App() {
         {screen === 'input' && (
           <SetInputScreen
             pending={pending}
+            captureGuide={!calibrating ? baseline?.capture_guide : null}
             onBack={() => go(calibrating ? 'baseline-setup' : result ? 'result' : 'home')}
             calibrating={calibrating}
             setNumber={setNumber}

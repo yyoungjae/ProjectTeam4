@@ -19,6 +19,7 @@ from .src.torso_analysis import calculate_torso_frames
 from .src.basic_posture import evaluate_depth, measure_side_frames, measure_side_rep
 from .src.squat_candidate import squat_completion_frame
 from .src.bottom_skeleton import extract_bottom_skeletons
+from .src.capture_guide import extract_capture_guide
 
 
 _VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv"}
@@ -128,4 +129,8 @@ def analyze(video_path: str) -> dict:
             rep["rep_no"] = rep["rep_id"]
             reps.append(rep)
 
-        return {"rep_count": len(reps), "reps": reps, "basic_posture": assessments}
+        result = {"rep_count": len(reps), "reps": reps, "basic_posture": assessments}
+        guide = extract_capture_guide(attempts, landmarks, side, knees)
+        if guide is not None:
+            result["capture_guide"] = guide
+        return result

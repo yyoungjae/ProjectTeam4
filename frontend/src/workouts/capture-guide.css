@@ -1,0 +1,41 @@
+.capture-guide { display: grid; gap: .65rem; margin: .75rem 0 0; }
+.capture-guide-frame {
+  position: relative;
+  width: 100%;
+  justify-self: center;
+  border: 1px solid #cbd5e1;
+  border-radius: .65rem;
+  background: #f8fafc;
+}
+.capture-guide-frame svg { display: block; width: 100%; height: auto; }
+.capture-guide-label {
+  position: absolute;
+  top: clamp(.15rem, calc(var(--guide-level) + var(--guide-offset)), calc(100% - 1.35rem));
+  left: .3rem;
+  padding: 0 .2rem;
+  border-radius: .2rem;
+  background: #f8fafc;
+  color: #334155;
+  font-size: .75rem;
+  line-height: 1.15rem;
+  white-space: nowrap;
+}
+.capture-guide-label-head { --guide-offset: -1.35rem; }
+.capture-guide-label-foot { --guide-offset: .15rem; }
+.capture-guide-grid line { stroke: #dce5ee; vector-effect: non-scaling-stroke; }
+.capture-guide-level, .capture-guide-hip {
+  stroke: #4181bd;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.capture-guide-hip { stroke: #a65818; }
+.capture-guide-body {
+  stroke: #3279bb;
+  stroke-width: 4px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.capture-guide-head { fill: #3279bb; }
+.capture-guide figcaption { font-size: .875rem; }

@@ -26,3 +26,4 @@ class BaselineResponse(BaseModel):
     set_id: int | None
     created_at: datetime
     values: dict
+    capture_guide: dict | None = None
